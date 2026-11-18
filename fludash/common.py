@@ -182,7 +182,12 @@ class Source:
     description = ""
     homepage = ""
     cadence = ""
-    restricted = False      # True = licensed data; excluded from `dashboard --public`
+    restricted = False      # True = excluded from `dashboard --public` (see restricted_reason)
+    restricted_reason = "licensed"   # why: "licensed" (Kinsa) or "internal" (unpublished team work)
+    kind = "series"         # "series": weekly values; "forecast": quantile forecasts (harmonize() then
+                            # returns signal, reference_date, target_end_date, horizon, location,
+                            # quantile, value, snapshot -> data/harmonized/forecasts.*)
+    target = None           # forecasts: the observed "<source>.<signal>" they predict
     signals: list[Signal] = []
     args = None             # argparse namespace when run as a script; None inside the pipeline
 
@@ -288,7 +293,9 @@ class Source:
     # -- metadata for harmonized outputs / dashboard -----------------------------------------
     def info(self) -> dict:
         return {"key": self.key, "label": self.label, "description": self.description,
-                "homepage": self.homepage, "cadence": self.cadence, "restricted": self.restricted,
+                "homepage": self.homepage, "cadence": self.cadence, "restricted": bool(self.restricted),
+                "restricted_reason": self.restricted_reason if self.restricted else None,
+                "kind": self.kind, "target": self.target,
                 "signals": [vars(s) for s in self.signals]}
 
     # -- CLI shared by every pull script ------------------------------------------------------

@@ -27,6 +27,12 @@ selection, seasons, view, and axis mode stay the same as you move between states
   chart it shows the latest week. Press **space** (or *pause*) to freeze the guideline, then scroll the
   panel or move the mouse freely; **Shift+← →** moves the frozen guideline a week; space again resumes.
   *−* folds the panel to one line.
+* **Pin a date / forecasts:** press **space** (or *pin date*) to pin the week under the guideline; the URL
+  keeps it (`&d=2025-12-13`). With *FluX forecasts* on, the chart shows the forecast **made with data through
+  the pinned week** (reference date = that week + 7 days): median line, 50% band, 95% band, on the NHSN
+  admissions axis. Unpinned, it shows the latest forecast. **Shift+← →** steps the pinned week, so you can
+  replay past forecasts against what happened. If the 95% band goes above twice the highest observed value
+  in view, the axis stops there and the panel gives the full range ("▲ off chart").
 * **Hex map colors** follow the most recently selected signal: either its change in the latest week
   (blue falling, grey within ±10%, red rising) or the latest week as a % of last season's peak. Hover a
   hex for the numbers. Dashed hexes have no data, or a last report more than two weeks older than the
@@ -44,6 +50,7 @@ CDC's week-40 convention.
 | `nssp` | **NSSP ED visits** | % of ED visits for flu (raw, smoothed); % for any acute respiratory illness (ARI) | data.cdc.gov `rdmq-nq56`; ARI from Delphi V5 | Fri |
 | `ilinet` | **ILINet** | % ILI (states unweighted; US also weighted wILI) | Delphi Epidata V5 `fluview_ilinet` | Fri |
 | `flusurv` | **FluSurv-NET** | lab-confirmed flu hospitalization rate /100k (all ages; US also 65+, 0-4) | data.cdc.gov `kvib-3txy` (RESP-NET) | Fri |
+| `flux` | **FluX forecasts** | UVA FluX ensemble quantile forecasts of NHSN weekly flu admissions (mean ensemble by default), horizons -1 to +3 weeks | private GitHub `NSSAC/FluX-forecasting` `output/<model>/format_quant/` (SSH key needed) | Wed |
 | `kinsa` | **Kinsa** (licensed) | % ill for cough/cold/flu (the composite), fever, sore throat, cough, nasal; weekly mean of daily values | Kinsa Insights API | daily |
 
 Caveats you will see in the charts:
@@ -117,6 +124,15 @@ lands in the same folder. A second change on the same day gets `_HHMM`. Old snap
 revisions (backfill) can be studied later. Harmonization uses the newest snapshot of each source
 (Kinsa: all files, newest wins day by day).
 
+### Forecasts table (`forecasts`)
+
+`data/harmonized/forecasts.csv` / `.parquet`: one row per source × model × reference date × horizon ×
+location × quantile (`source, signal, reference_date, target_end_date, horizon, location, abbr, quantile,
+value, snapshot`). FluX: `signal` is the model (`mean_ensemble`, ...); pick more models with
+`config.json` `{"flux": {"models": ["mean-ensemble", "median-ensemble"]}}` or
+`pull/pull_flux.py --models ...`. The FluX pull keeps a small clone in `data/raw/flux/_repo` and stores only
+new or changed forecast files (gzipped) in each snapshot.
+
 ### Harmonized table (`surveillance_weekly`)
 
 One row per source × signal × location × week.
@@ -172,8 +188,15 @@ the standard library, so `requests` is not needed. Plotly.js (basic bundle 2.35.
 
 ## Publishing
 
-Pushing to a remote and publishing the public dashboard on GitHub Pages (Kinsa never leaves the cluster):
-see [docs/PUBLISHING.md](docs/PUBLISHING.md).
+The public dashboard (no Kinsa) is published to GitHub Pages from the cluster with one command:
+
+```bash
+PYTHON=/path/to/python-with-pandas ./publish_pages.sh --update   # pull, rebuild, publish
+```
+
+It builds `dashboard/index-public.html`, refuses to publish licensed data, and pushes it to the
+`gh-pages` branch. One-time setup, step-by-step equivalents and troubleshooting:
+[docs/PUBLISHING.md](docs/PUBLISHING.md).
 
 ## Branding
 

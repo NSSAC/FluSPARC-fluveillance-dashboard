@@ -6,7 +6,7 @@ The order here is the order of the buttons (and colour slots) on the dashboard.
 """
 import importlib
 
-MODULES = ["pull_flusight", "pull_nhsn_hrd", "pull_nssp", "pull_ilinet", "pull_flusurv", "pull_kinsa"]
+MODULES = ["pull_flusight", "pull_nhsn_hrd", "pull_nssp", "pull_ilinet", "pull_flusurv", "pull_kinsa", "pull_flux"]
 
 
 def sources():

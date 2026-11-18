@@ -20,6 +20,7 @@ TEMPLATE = HERE / "dashboard_template.html"
 PLOTLY = HERE / "vendor" / "plotly-basic-2.35.2.min.js"
 ASSETS = HERE / "assets" / "web"          # small copies made by fludash/assets/make_web_assets.py
 DEFAULT_SINCE = "2010-08-01"
+FC_QUANTILES = [0.025, 0.25, 0.5, 0.75, 0.975]     # 95% band, 50% band (IQR), median
 
 
 def _round(v):
@@ -27,7 +28,10 @@ def _round(v):
         return None
     if v == 0:
         return 0
-    return float(f"{v:.4g}")
+    if abs(v) >= 1000:                  # counts: keep every digit (4 significant digits turned 42,517 into 42,500)
+        return int(round(v))
+    r = float(f"{v:.4g}")
+    return int(r) if r.is_integer() else r
 
 
 def load_harmonized() -> pd.DataFrame:
@@ -39,6 +43,37 @@ def load_harmonized() -> pd.DataFrame:
             pass
     return pd.read_csv(HARMONIZED / "surveillance_weekly.csv", dtype={"location": str},
                        parse_dates=["date"])
+
+
+def load_forecasts() -> pd.DataFrame | None:
+    pq, csv = HARMONIZED / "forecasts.parquet", HARMONIZED / "forecasts.csv"
+    if pq.exists():
+        try:
+            return pd.read_parquet(pq)
+        except ImportError:
+            pass
+    if csv.exists():
+        return pd.read_csv(csv, dtype={"location": str}, parse_dates=["reference_date", "target_end_date"])
+    return None
+
+
+def forecast_payload(fc: pd.DataFrame, keep: set) -> tuple[dict, dict]:
+    """{sid: {q, data: {abbr: {reference_date: [first horizon, [[q values] per horizon]]}}}},
+    and {sid: latest reference date}."""
+    fc = fc[fc["source"].isin(keep) & fc["quantile"].round(4).isin(FC_QUANTILES)].copy()
+    fc["sid"] = fc["source"] + "." + fc["signal"]
+    fc["ref"] = pd.to_datetime(fc["reference_date"]).dt.strftime("%Y-%m-%d")
+    wide = fc.pivot_table(index=["sid", "abbr", "ref", "horizon"], columns="quantile", values="value")
+    wide = wide[[q for q in FC_QUANTILES if q in wide.columns]].dropna()
+    out, last = {}, {}
+    for (sid, abbr, ref), g in wide.groupby(level=[0, 1, 2], sort=True):
+        hs = g.index.get_level_values("horizon").tolist()
+        if hs != list(range(hs[0], hs[0] + len(hs))):          # need consecutive horizons
+            continue
+        rows = [[_round(float(v)) for v in r] for r in g.to_numpy()]
+        out.setdefault(sid, {"q": FC_QUANTILES, "data": {}})["data"].setdefault(abbr, {})[ref] = [hs[0], rows]
+        last[sid] = max(last.get(sid, ""), ref)
+    return out, last
 
 
 def payload(public: bool = False, since: str = DEFAULT_SINCE) -> dict:
@@ -65,6 +100,10 @@ def payload(public: bool = False, since: str = DEFAULT_SINCE) -> dict:
         series.setdefault(abbr, {})[sid] = [i0, vals]
         last[sid] = max(last.get(sid, ""), f"{g['date'].iloc[-1]:%Y-%m-%d}")
 
+    fc = load_forecasts()
+    forecasts, fc_last = forecast_payload(fc, keep) if fc is not None else ({}, {})
+    last.update(fc_last)
+
     loc = locations()
     present = set(df["abbr"].dropna())
     locs = [{"code": r.abbreviation, "name": "United States" if r.abbreviation == "US" else
@@ -79,6 +118,8 @@ def payload(public: bool = False, since: str = DEFAULT_SINCE) -> dict:
             "homepage": s["homepage"], "cadence": s["cadence"], "restricted": s["restricted"],
             "snapshot": s.get("snapshot"), "remote_updated": s.get("remote_updated"),
             "fetched_at": s.get("fetched_at"), "error": s.get("error"), "slot": slot,
+            "restricted_reason": s.get("restricted_reason"), "kind": s.get("kind", "series"),
+            "target": s.get("target"),
             "signals": [{"key": r.signal, "label": r.label, "unit": r.unit,
                          "description": r.description, "default": bool(r.default),
                          "last_week": last.get(f"{s['key']}.{r.signal}")}
@@ -87,7 +128,7 @@ def payload(public: bool = False, since: str = DEFAULT_SINCE) -> dict:
             "harmonized_at": manifest.get("built_at"), "public": public,
             "t0": f"{t0:%Y-%m-%d}", "nweeks": int((t1 - t0).days // 7 + 1),
             "data_through": f"{t1:%Y-%m-%d}", "locations": locs, "sources": sources,
-            "series": series}
+            "series": series, "forecasts": forecasts}
 
 
 def _img(name: str, tag: str) -> str:

@@ -1,170 +1,235 @@
 # Publishing: git remote and the public dashboard on GitHub Pages
 
-This covers two things: pushing the code to a remote repository, and publishing the **public** dashboard
-(no Kinsa) at `https://<owner>.github.io/<repo>/`.
+Repository: `git@github.com:NSSAC/FluSPARC-fluveillance-dashboard.git`
+Public page: `https://nssac.github.io/FluSPARC-fluveillance-dashboard/`
+
+The public page is built **here on the cluster** and pushed by hand to the repository's `gh-pages`
+branch, which GitHub Pages serves. One script does the whole thing: `./publish_pages.sh`.
 
 ## The one rule
 
-**Kinsa data never leaves the cluster.** It is licensed. Nothing in this repository contains it:
+**Kinsa data never leaves the cluster.** It is licensed.
 
-* `data/` (raw downloads, harmonized table) and `dashboard/*.html` are in `.gitignore`.
+* `data/` (raw downloads, harmonized table) and `dashboard/*.html` are in `.gitignore`, so they are never
+  committed to `main`.
 * Kinsa credentials live in environment variables or `~/.config/fludash/kinsa.json`, never in the repo.
-* The published page is built with `--public`, which drops every source marked `restricted` (Kinsa).
-* The GitHub build below never pulls Kinsa at all, and fails if a Kinsa entry shows up in the page anyway.
+* Only `dashboard/index-public.html` is published. It is built with `--public`, which drops every
+  source marked `restricted` (Kinsa).
+* `publish_pages.sh` refuses to publish a page that is not a `--public` build or that contains a
+  restricted source.
 
 `dashboard/index.html` (with Kinsa) stays on the cluster for the team.
 
-## 1. Before the first push
+The **FluX forecasts** *are* in the public page (they are published weekly). Their repository is private,
+so whoever runs `./publish_pages.sh --update` needs an SSH key with read access to
+`NSSAC/FluX-forecasting`; without it the FluX pull is skipped and the last pulled forecasts are used.
+
+## 1. Before the first push (done once, already done for this repo)
 
 | Item | What to do |
 |---|---|
-| Visibility | Decide private or public. Pages from a **private** repo needs a paid GitHub plan (Pro, Team, or Enterprise). On Enterprise Cloud the Pages site can also be limited to org members. |
-| License | Add a `LICENSE` file (for example MIT or BSD-3) if the repo will be public. Third-party notices are already in `THIRD_PARTY_NOTICES.md` (plotly.js is MIT and inlined into every page). |
-| Internal paths | `README.md`, `pull/pull_flusight.py` and `pull/pull_kinsa.py` mention cluster paths (`/project/bii_nssac/...`, a team member's FluSight clone). They are fine in a private repo. For a public repo, replace them with placeholders such as `<kinsa-store>`. |
-| Check what will be committed | `git status --short` should list only code, docs, `config.example.json`, and `fludash/vendor/`. Nothing under `data/` or `dashboard/`. |
-
-Then:
+| Visibility | Private or public. GitHub Pages from a **private** repo needs a paid plan for the organization (Team or Enterprise). On Enterprise Cloud the Pages site can also be limited to org members. |
+| License | Add a `LICENSE` file (for example MIT or BSD-3) if the repo is public. Third-party notices are in `THIRD_PARTY_NOTICES.md`. |
+| Internal paths | `README.md`, `pull/pull_flusight.py` and `pull/pull_kinsa.py` mention cluster paths. That is fine for a private repo; use placeholders for a public one. |
+| Check what will be committed | `git status --short` should list only code, docs, `config.example.json`, `fludash/vendor/` and `fludash/assets/`. Nothing under `data/` or `dashboard/`. |
 
 ```bash
-cd /project/bii_nssac/people/bl4zc/flu-dashboard     # already `git init`-ed, branch main
-git add -A
-git status --short                                   # review
-git commit -m "Flu surveillance ingest pipeline and dashboard"
-git remote add origin git@github.com:<owner>/<repo>.git
+cd /project/bii_nssac/people/bl4zc/flu-dashboard
+git add -A && git status --short          # review
+git commit -m "..."
+# note the colon after github.com (a slash gives "repository not found")
+git remote add origin git@github.com:NSSAC/FluSPARC-fluveillance-dashboard.git
+#   "remote origin already exists"?  fix it instead:  git remote set-url origin git@github.com:NSSAC/FluSPARC-fluveillance-dashboard.git
 git push -u origin main
 ```
 
-This folder is its own git repository. The surrounding `bii_nssac` repository ignores `people/`, so the
-two do not interfere.
+## 2. One-time setup for GitHub Pages
 
-## 2. Recommended: GitHub Actions builds and deploys the public page
+### 2a. The first publish (creates the `gh-pages` branch)
 
-A scheduled workflow on GitHub's runners downloads the public sources from scratch, builds
-`--public`, and deploys the single HTML file to Pages. Nothing is pushed from the cluster, and no cluster
-credentials are needed.
+The first person to publish creates the branch. Pages can only be pointed at it once it exists.
 
-A clean run like this was tested on 2026-11-17 in an empty data folder:
+```bash
+cd /project/bii_nssac/people/bl4zc/flu-dashboard
+git pull                                  # latest code
+PYTHON=/path/to/python-with-pandas ./publish_pages.sh
+```
 
-* 1.5 minutes end to end
-* 50 MB of downloads, discarded after the run
-* a 2.1 MB page with 15 signals and 53 locations
+### 2b. Repository settings (needs admin on the repo)
 
-### 2a. Repository settings
+1. **Settings → Pages → Build and deployment → Source: Deploy from a branch.**
+2. **Branch: `gh-pages`, folder: `/ (root)` → Save.**
+3. After a minute or two, the page is at `https://nssac.github.io/FluSPARC-fluveillance-dashboard/`.
+   The Pages settings screen shows the URL and the time of the last deployment.
 
-1. **Settings → Pages → Build and deployment → Source: GitHub Actions.**
-2. **Settings → Secrets and variables → Actions → New repository secret:**
-   * `DELPHI_EPIDATA_KEY`: get a free key from https://api.delphi.cmu.edu/epidata/admin/registration_form.
-     Anonymous Delphi use is limited to 3 requests per minute. GitHub runners share IP addresses with other
-     users, so ILINet and NSSP ARI pulls will eventually be refused without a key. The pull scripts send the
-     key automatically when the variable is set.
-3. **Settings → Actions → General:** allow GitHub Actions. If the repo is in an organization, an owner may
-   need to allow Pages and the `actions/*` actions.
+If the Pages option is missing or greyed out, the NSSAC organization's owners have not allowed Pages
+(or the plan does not allow it for private repos). Ask an org owner.
 
-### 2b. Workflow file: `.github/workflows/pages.yml`
+### 2c. Setting up a colleague to publish
+
+Each person who publishes needs:
+
+* **Write access** to the repository (Settings → Collaborators and teams).
+* **An SSH key on their GitHub account** that works from the cluster. Test it with
+  `ssh -T git@github.com`, which should answer "Hi <username>! You've successfully authenticated".
+* **A Python with pandas.** Point `PYTHON` at it (it is `python3` by default).
+* **Read access to the harmonized data** (`data/harmonized/`) in the folder they publish from.
+
+They can publish from the shared checkout (`/project/bii_nssac/people/bl4zc/flu-dashboard`, where the
+data already is) or from their own clone. In their own clone they need `FLUDASH_DATA` pointing at the shared
+data folder, or they have to pull the data themselves (`python pipeline.py run`).
+
+```bash
+# own clone, using the shared data
+git clone git@github.com:NSSAC/FluSPARC-fluveillance-dashboard.git
+cd FluSPARC-fluveillance-dashboard
+export FLUDASH_DATA=/project/bii_nssac/people/bl4zc/flu-dashboard/data
+PYTHON=/path/to/python-with-pandas ./publish_pages.sh
+```
+
+## 3. Publishing each week
+
+After the Wednesday (NHSN, FluSight) and Friday (NSSP, ILINet, FluSurv-NET) releases:
+
+```bash
+cd /project/bii_nssac/people/bl4zc/flu-dashboard
+export PYTHON=/path/to/python-with-pandas
+
+./publish_pages.sh --update     # pull new releases, rebuild both pages, publish the public one
+# or, if the data were already updated today (e.g. by cron):
+./publish_pages.sh
+```
+
+Options:
+
+| Command | Does |
+|---|---|
+| `./publish_pages.sh` | Build `index-public.html` from the current harmonized data, check it, commit to `gh-pages`, push |
+| `./publish_pages.sh --update` | First run `pipeline.py run`: pull every source, harmonize, rebuild the team page |
+| `./publish_pages.sh --no-push` | Everything except the push, so you can look first (see below) |
+| `./publish_pages.sh -m "message"` | Custom commit message (default: `Publish public dashboard, data through YYYY-MM-DD`) |
+
+Look before pushing:
+
+```bash
+./publish_pages.sh --no-push
+# open .pages/index.html in a browser and check it, then
+git -C .pages push origin gh-pages
+```
+
+Republishing the same data does nothing. If only the "built at" time differs from the published page,
+the script keeps the published copy and makes no commit.
+
+### What the script does, step by step
+
+Run these commands yourself if the script fails or you want to see each step. Here `.pages/` is a
+second checkout of the same repository, on the `gh-pages` branch (a *git worktree*). It is in
+`.gitignore`, so it never shows up in `git status` on `main`.
+
+```bash
+# 1. build the public page from the harmonized data
+$PYTHON pipeline.py dashboard --public
+
+# 2. it must be a public build with no licensed source (all three checks print nothing if OK)
+grep -q '"public":true' dashboard/index-public.html || echo "STOP: not a --public build"
+grep -q '"restricted":true' dashboard/index-public.html && echo "STOP: licensed source inside"
+grep -q '"key":"kinsa"' dashboard/index-public.html && echo "STOP: Kinsa inside"
+
+# 3. get the gh-pages branch into .pages/
+git fetch origin gh-pages
+git worktree add -B gh-pages .pages origin/gh-pages      # first time in this checkout
+#   (very first publish ever, when origin has no gh-pages yet:  git worktree add --orphan -b gh-pages .pages)
+git -C .pages pull --ff-only origin gh-pages             # later times: catch up with other publishers
+
+# 4. copy, commit, push
+cp dashboard/index-public.html .pages/index.html
+touch .pages/.nojekyll                                   # tells Pages to serve the file as is
+git -C .pages add index.html .nojekyll
+git -C .pages commit -m "Publish public dashboard, data through 2026-11-14"
+git -C .pages push origin gh-pages
+```
+
+## 4. Checks after publishing
+
+1. Open `https://nssac.github.io/FluSPARC-fluveillance-dashboard/`. Reload without the cache
+   (Ctrl+Shift+R or Cmd+Shift+R). Pages can take 1-2 minutes to update after a push.
+2. The header should say **public build** and the expected **data through** date.
+3. *About the sources* should list FluSight, NHSN HRD, NSSP, ILINet and FluSurv-NET only.
+4. **Actions** tab: GitHub runs a "pages build and deployment" job for each push to `gh-pages`. A red X
+   there means the deployment failed; open it for the reason.
+
+## 5. Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `Permission denied (publickey)` | Your SSH key is not on GitHub or not loaded. `ssh -T git@github.com` to test. |
+| `remote: Permission to NSSAC/... denied` | You lack write access to the repo. Ask an admin. |
+| `gh-pages has diverged from origin` | Someone rewrote `gh-pages`. If the remote copy is right: `git -C .pages fetch origin && git -C .pages reset --hard origin/gh-pages`, then rerun the script. |
+| `fatal: '.pages' already exists` or a broken `.pages/` | `git worktree remove --force .pages` (or `rm -rf .pages && git worktree prune`), then rerun. Nothing is lost: the published history is on GitHub. |
+| `fatal: a branch named 'gh-pages' is already checked out` | Another worktree in this checkout already has it. `git worktree list` shows where; use that one, or remove it as above. |
+| The page did not change | Check the Actions tab for the Pages job, reload without the cache, and check the commit is on GitHub: `git -C .pages log origin/gh-pages -1`. |
+| `pipeline.py` errors about pandas | `PYTHON` does not point at a Python with pandas. |
+
+**Undo a bad publish.** This puts the previous version back:
+
+```bash
+git -C .pages pull --ff-only origin gh-pages
+git -C .pages revert --no-edit HEAD
+git -C .pages push origin gh-pages
+```
+
+## 6. Notes
+
+* **Size.** Each publish adds one ~2 MB HTML file to the `gh-pages` history; git compresses it to well
+  under 1 MB. Two publishes a week is roughly 50-100 MB a year, which is fine for GitHub. If it ever
+  matters, the branch can be reset to a single commit with `git push --force`. Coordinate with the other
+  publishers before doing that.
+* **History.** `gh-pages` keeps every published version, so you can see what the public page showed on
+  any date: `git -C .pages log`.
+* **Suggested before announcing the page:** a footer line ("Not an official CDC product. Data: CDC
+  (NHSN, NSSP, ILINet via Delphi Epidata, FluSurv-NET), FluSight hub.") and a link to the repository.
+
+## Appendix: automating it later with GitHub Actions
+
+Not used now. If the weekly hand publish becomes a chore, a scheduled GitHub Actions workflow can pull the
+public sources on GitHub's machines and deploy the page itself. A clean run like this, tested on
+2026-11-17, took 1.5 minutes and downloaded 50 MB. Kinsa still never reaches GitHub: the job pulls only
+public sources and builds `--public`.
+
+To switch, change **Settings → Pages → Source** to **GitHub Actions**. Add a `DELPHI_EPIDATA_KEY`
+repository secret: GitHub's shared runners hit Delphi's anonymous limit of 3 requests per minute.
+Then add `.github/workflows/pages.yml`:
 
 ```yaml
 name: Public dashboard
-
 on:
   schedule:
-    - cron: "0 20 * * 3"     # Wed 20:00 UTC: after the NHSN / FluSight release
-    - cron: "0 20 * * 5"     # Fri 20:00 UTC: after NSSP, ILINet, FluSurv-NET
-  workflow_dispatch: {}      # "Run workflow" button
-  push:
-    branches: [main]
-    paths: ["fludash/**", "pull/**", "pipeline.py", ".github/workflows/pages.yml"]
-
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
-
+    - cron: "0 20 * * 3"     # Wed 20:00 UTC
+    - cron: "0 20 * * 5"     # Fri 20:00 UTC
+  workflow_dispatch: {}
+permissions: {contents: read, pages: write, id-token: write}
+concurrency: {group: pages, cancel-in-progress: false}
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
+        with: {python-version: "3.12", cache: pip}
       - run: pip install -r requirements.txt
-      - name: Pull public sources, harmonize, build the public page
-        env:
-          DELPHI_EPIDATA_KEY: ${{ secrets.DELPHI_EPIDATA_KEY }}
-        run: |
-          python pipeline.py run -s flusight,nhsn_hrd,nssp,ilinet,flusurv --public --out site/index.html
-      - name: Refuse to publish licensed data
-        run: |
-          if grep -q '"key":"kinsa"' site/index.html; then
-            echo "::error::Kinsa found in the public page"; exit 1
-          fi
-          grep -q '"public":true' site/index.html
+      - run: python pipeline.py run -s flusight,nhsn_hrd,nssp,ilinet,flusurv --public --out site/index.html
+        env: {DELPHI_EPIDATA_KEY: "${{ secrets.DELPHI_EPIDATA_KEY }}"}
+      - run: "! grep -q -e '\"restricted\":true' -e '\"key\":\"kinsa\"' site/index.html"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
-
+        with: {path: site}
   deploy:
     needs: build
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    environment: {name: github-pages, url: "${{ steps.d.outputs.page_url }}"}
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - {id: d, uses: actions/deploy-pages@v4}
 ```
 
-The action versions above were current at the time of writing; GitHub may show newer major versions.
-
-Note on the `-s` list: `kinsa` is left out, so the runner never tries to log in to Kinsa. The harmonize
-step prints `[kinsa] no local data yet`. That message is expected.
-
-### 2c. First run and checks
-
-1. **Actions → Public dashboard → Run workflow.**
-2. When it finishes, open `https://<owner>.github.io/<repo>/`. The header should say "public build".
-   *About the sources* should list FluSight, NHSN HRD, NSSP, ILINet and FluSurv-NET only.
-3. If a pull fails (network, Delphi limit), that source is skipped and the page is built without it. The
-   job log shows `FAILED` next to the source. Re-run the workflow, or add the Delphi key if that was the
-   cause.
-
-### 2d. Things to know
-
-* **Scheduled workflows stop after 60 days without repository activity** (GitHub's rule for public repos).
-  GitHub emails a warning. Any commit, or pressing *Run workflow*, re-enables it.
-* Schedules run in UTC and can start late (minutes, occasionally longer) when GitHub is busy.
-* The runner keeps no download history: every run starts from scratch. The cluster copy (`data/raw/`) remains
-  the archive of past releases (backfill studies).
-* The page embeds data back to 2010 (2.1 MB). Pages allows sites up to 1 GB, so size is not a concern.
-* CDC's data portal (data.cdc.gov, Socrata) works without a token at this volume. If it starts throttling,
-  add a Socrata app token (`X-App-Token` header in `fludash/common.py`) as a second secret.
-
-## 3. Alternative: build on the cluster, push the HTML
-
-Use this only if the public page must come from exactly the same downloads as the team's copy.
-
-* The existing cron job (`pipeline.py run`) already builds `dashboard/index-public.html`.
-* Add a step that copies it to `index.html` in a checkout of a `gh-pages` branch (or a separate small
-  repo), commits, and pushes.
-* Authenticate with a **deploy key** that only has write access to that repo, stored on the cluster with
-  `chmod 600`.
-* Set **Settings → Pages → Source: Deploy from a branch → gh-pages / (root)**, and add an empty `.nojekyll`
-  file.
-
-Downsides: a GitHub write credential sits on the cluster, and publishing depends on the cluster's cron
-running.
-
-## 4. Suggested additions before announcing the page
-
-* **Footer:** "Not an official CDC product. Data: CDC (NHSN, NSSP, ILINet via Delphi Epidata,
-  FluSurv-NET), FluSight hub." Add a link to the repository.
-* **Monitoring:** turn on GitHub's email notification for failed workflow runs (Settings → Notifications →
-  Actions) for whoever maintains the page.
-* **Pinned link:** add the Pages URL to the repository's *About* box.
+Scheduled workflows are switched off after 60 days without repository activity; any commit or a manual
+run turns them back on.

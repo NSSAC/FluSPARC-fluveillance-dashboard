@@ -204,7 +204,7 @@ summary { cursor: pointer; font-weight: 650; }
     </div>
     <div id="readout" aria-live="off">
       <div class="ro-head"><span class="ro-when" id="rowhen"></span><span class="ro-hint" id="rohint"></span>
-        <button id="ropause" title="freeze the guideline here (space)">pause</button>
+        <button id="ropause" title="pin the date at the guideline (space); forecasts follow the pinned date">pin date</button>
         <button id="rofold" title="hide / show the values" aria-expanded="true">−</button></div>
       <div class="ro-body" id="robody"></div>
     </div>
@@ -244,18 +244,21 @@ D.sources.forEach(function (src) {
   src.signals.forEach(function (s, k) {
     var sid = src.key + "." + s.key;
     SIG[sid] = {sid: sid, src: src, key: s.key, label: s.label, unit: s.unit, desc: s.description,
-                slot: src.slot, dash: DASH[k % DASH.length], last: s.last_week, def: s["default"]};
+                slot: src.slot, dash: DASH[k % DASH.length], last: s.last_week, def: s["default"],
+                kind: src.kind || "series", target: src.target || null};
     ORDER.push(sid);
   });
 });
-["flusight.nhsn_flu_admissions", "nssp.flu_ed_pct", "ilinet.ili_pct"].forEach(function (sid) {
+["flusight.nhsn_flu_admissions", "nssp.flu_ed_pct", "ilinet.ili_pct", "flux.mean_ensemble"].forEach(function (sid) {
   if (SIG[sid]) DEFAULTS.push(sid);
 });
 if (!DEFAULTS.length && ORDER.length) DEFAULTS.push(ORDER[0]);
 var LOCS = D.locations;
 
 // ---------------------------------------------------------------- state
-var S = {loc: "US", sel: DEFAULTS.slice(), seasons: [CURY], axis: "unit", view: "timeline", map: "change"};
+var S = {loc: "US", sel: DEFAULTS.slice(), seasons: [CURY], axis: "unit", view: "timeline", map: "change",
+         date: null};      // date: the pinned week (week-ending Saturday) or null = follow the latest data
+var FC = D.forecasts || {};
 var MAPMODES = [["change", "1-week change"], ["level", "% of last season's peak"]];
 var VIEWS = [["timeline", "Timeline"], ["overlay", "Overlay seasons"]];
 var AXES = [["unit", "One per unit"], ["signal", "One per signal"], ["peak", "% of peak"], ["panels", "Stacked panels"]];
@@ -275,6 +278,7 @@ function readHash() {
     else if (k === "m") o.map = v;
     else if (k === "a") o.axis = v;
     else if (k === "v") o.view = v;
+    else if (k === "d") o.date = v;
   });
   return o;
 }
@@ -299,9 +303,11 @@ function apply(o) {
   if (o.map && valid(MAPMODES, o.map)) S.map = o.map;
   if (o.axis && valid(AXES, o.axis)) S.axis = o.axis;
   if (o.view && valid(VIEWS, o.view)) S.view = o.view;
+  if ("date" in o) S.date = /^\d{4}-\d{2}-\d{2}$/.test(o.date || "") ? o.date : null;
 }
 function save() {
-  var h = "#loc=" + S.loc + "&s=" + S.sel.join(",") + "&r=" + years().join(",") + "&a=" + S.axis + "&v=" + S.view + "&m=" + S.map;
+  var h = "#loc=" + S.loc + "&s=" + S.sel.join(",") + "&r=" + years().join(",") + "&a=" + S.axis + "&v=" + S.view + "&m=" + S.map +
+          (S.date ? "&d=" + S.date : "");
   try { history.replaceState(null, "", h); } catch (e) {}
   try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) {}
 }
@@ -357,9 +363,28 @@ function blocks() {                // runs of consecutive selected seasons
 function blockIdx(b) { return [Math.max(0, idxOf(wk30(b[0]))), Math.min(LAST, idxOf(wk30(b[b.length - 1] + 1)) - 1)]; }
 function seasonHasData(y, loc) {
   var a = idxOf(wk30(y)), b = idxOf(wk30(y + 1)) - 1;
-  return S.sel.some(function (sid) { var s = slice(sid, loc, a, b); return s && s.any; });
+  return S.sel.some(function (sid) {
+    if (isFc(sid)) return Object.keys(fcByRef(sid, loc) || {}).some(function (r) { var i = dIdx(r) - 1; return i >= a && i <= b; });
+    var s = slice(sid, loc, a, b); return s && s.any;
+  });
 }
 function getSeries(sid, loc) { return (D.series[loc] || {})[sid] || null; }   // [offset, values]
+function isFc(sid) { return SIG[sid] && SIG[sid].kind === "forecast"; }
+function dIdx(d) { return idxOf(Date.parse(d + "T00:00:00Z")); }
+function fcByRef(sid, loc) { return ((FC[sid] || {}).data || {})[loc] || null; }   // {reference_date: [h0, rows]}
+function fcRef(sid, loc) {   // the forecast to draw: made with data through the pinned week, else the latest
+  var by = fcByRef(sid, loc);
+  if (!by) return null;
+  if (S.date) { var r = wdate(dIdx(S.date) + 1); return by[r] ? r : null; }
+  var refs = Object.keys(by).sort();
+  return refs[refs.length - 1];
+}
+function rgba(hex, a) {
+  var m = /^#?([0-9a-f]{6})$/i.exec((hex || "").trim());
+  if (!m) return hex;
+  var n = parseInt(m[1], 16);
+  return "rgba(" + (n >> 16) + "," + (n >> 8 & 255) + "," + (n & 255) + "," + a + ")";
+}
 function slice(sid, loc, i0, i1) {   // global week indices + values within [i0, i1]
   var s = getSeries(sid, loc), idx = [], y = [], any = false;
   if (!s) return null;
@@ -424,7 +449,7 @@ var BINS = {
 };
 var LASTMAX = {};
 function mapSignal() {
-  for (var k = S.sel.length - 1; k >= 0; k--) if (SIG[S.sel[k]]) return S.sel[k];
+  for (var k = S.sel.length - 1; k >= 0; k--) if (SIG[S.sel[k]] && !isFc(S.sel[k])) return S.sel[k];
   return null;
 }
 function lastIdx(s) { var j = s[1].length - 1; while (j >= 0 && s[1][j] == null) j--; return j < 0 ? -1 : s[0] + j; }
@@ -547,10 +572,15 @@ function buildSources() {
     b.appendChild(sw); b.appendChild(document.createTextNode(src.label));
     b.onclick = function () { toggleSource(src.key); };
     head.appendChild(b);
-    if (src.restricted) head.appendChild(el("span", {"class": "badge", title: "licensed data: do not share outside the team"}, "licensed"));
+    if (src.restricted) {
+      var why = src.restricted_reason || "licensed";
+      head.appendChild(el("span", {"class": "badge", title: why === "licensed" ? "licensed data: do not share outside the team"
+                                     : "internal team work: left out of the public build"}, why));
+    }
     var lw = src.signals.reduce(function (m, s) { return s.last_week > m ? s.last_week : m; }, "");
-    head.appendChild(el("span", {"class": "when", title: "latest week in the data · raw snapshot " + (src.snapshot || "?")},
-                        "to " + lw + " · " + src.cadence));
+    head.appendChild(el("span", {"class": "when", title: (src.kind === "forecast" ? "latest reference date" : "latest week in the data") +
+                        " · raw snapshot " + (src.snapshot || "?")},
+                        (src.kind === "forecast" ? "latest ref. " : "to ") + lw + " · " + src.cadence));
     card.appendChild(head);
     var sigs = el("div", {"class": "sigs"});
     src.signals.forEach(function (s) {
@@ -570,7 +600,7 @@ function markSources() {
   for (var c = 0; c < cards.length; c++) {
     var on = false, sbs = cards[c].querySelectorAll(".sig");
     for (var k = 0; k < sbs.length; k++) {
-      var sid = sbs[k].getAttribute("data-sid"), sel = S.sel.indexOf(sid) >= 0, has = !!getSeries(sid, S.loc);
+      var sid = sbs[k].getAttribute("data-sid"), sel = S.sel.indexOf(sid) >= 0, has = isFc(sid) ? !!fcByRef(sid, S.loc) : !!getSeries(sid, S.loc);
       sbs[k].setAttribute("aria-pressed", sel ? "true" : "false");
       sbs[k].classList.toggle("na", !has);
       sbs[k].title = SIG[sid].desc + " [" + SIG[sid].unit + "]" + (has ? "" : " — not reported for " + S.loc);
@@ -679,10 +709,25 @@ function render() {
   var bold = ys[ys.length - 1];                         // overlay: the latest selected season is the bold one
   var base = idxOf(wk30(CURY));                        // overlay x positions are this season's weeks
   var sel = selected(), missing = [], empty = [];
-  var groups = [], groupOf = {}, past = [], current = [], labels = [], rows = [];
+  var groups = [], groupOf = {}, past = [], current = [], labels = [], rows = [], fcSel = [], fcNotes = [];
+  var gmax = {}, ytop = {};          // per y-axis: largest observed value plotted; capped top for forecast bands
+  function groupFor(gk, g) {
+    if (!(gk in groupOf)) { groupOf[gk] = groups.length; groups.push({key: gk, unit: g.unit, label: g.label, slots: {}}); }
+    var gi = groupOf[gk]; groups[gi].slots[g.slot] = 1;
+    return gi === 0 ? "y" : "y" + (gi + 1);
+  }
+  function viewMax(sid) {            // largest value of an observed signal in the seasons on view
+    var mx = 0;
+    (overlay ? ys.map(function (y) { return [y]; }) : bl).forEach(function (b) {
+      var r = blockIdx(b), s = slice(sid, S.loc, r[0], r[1]);
+      if (s) s.y.forEach(function (v) { if (v != null && v > mx) mx = v; });
+    });
+    return mx;
+  }
 
   sel.forEach(function (sid) {
     var g = SIG[sid];
+    if (isFc(sid)) { fcSel.push(sid); return; }
     if (!getSeries(sid, S.loc)) { missing.push(g.label); return; }
     // pieces: one per season in overlay, one overall otherwise
     var pieces = [];
@@ -698,10 +743,7 @@ function render() {
       });
     }
     if (!pieces.length) { empty.push(g.label); return; }
-    var gk = S.axis === "signal" ? sid : (S.axis === "peak" ? "peak" : g.unit);
-    if (!(gk in groupOf)) { groupOf[gk] = groups.length; groups.push({key: gk, unit: g.unit, label: g.label, slots: {}}); }
-    var gi = groupOf[gk]; groups[gi].slots[g.slot] = 1;
-    var yaxis = gi === 0 ? "y" : "y" + (gi + 1);
+    var yaxis = groupFor(S.axis === "signal" ? sid : (S.axis === "peak" ? "peak" : g.unit), g);
     var mx = 0;
     pieces.forEach(function (p) { p.s.y.forEach(function (v) { if (v != null && v > mx) mx = v; }); });
     var npast = pieces.filter(function (p) { return p.y !== bold; }).length, kpast = 0;
@@ -714,6 +756,7 @@ function render() {
       var tr = {type: "scatter", mode: "lines", x: p.x, y: y, name: overlay && !isCur ? g.label + " " + slabel(p.y) : g.label,
                 showlegend: false, connectgaps: false, yaxis: yaxis, hoverinfo: "skip", meta: sid,
                 line: {color: color(g.slot), width: isCur ? 2.2 : 1.5, dash: g.dash}};
+      y.forEach(function (v) { if (v != null && v > (gmax[yaxis] || 0)) gmax[yaxis] = v; });
       var r = tlRow;
       if (overlay) { r = roRow(g, slabel(p.y), !isCur); r.group = shortLabel(g); ovRows.unshift(r); }   // newest season first
       p.x.forEach(function (x, k) { if (p.s.y[k] != null) { r.vals[x] = [y[k], p.s.y[k]]; r.xs.push(x); } });
@@ -728,12 +771,71 @@ function render() {
     });
     rows = rows.concat(ovRows);
   });
-  var traces = past.concat(current);       // current season drawn on top
+
+  // forecasts: median line + 50% and 95% bands, on the axis of the signal they predict
+  var fcTraces = [];
+  fcSel.forEach(function (sid) {
+    var g = SIG[sid], by = fcByRef(sid, S.loc);
+    if (!by) { missing.push(g.label); return; }
+    var ref = fcRef(sid, S.loc);
+    if (!ref) { fcNotes.push(g.label + ": no forecast was made with data through " + S.date + "."); return; }
+    var e = by[ref], h0 = e[0], qs = e[1], ri = dIdx(ref), dataY = seasonOf(ri - 1);
+    if (ys.indexOf(dataY) < 0) { fcNotes.push(g.label + " (reference date " + ref + ") is in " + slabel(dataY) + ", which is not selected."); return; }
+    var tgt = g.target && SIG[g.target] ? g.target : null;
+    var yaxis = groupFor(S.axis === "signal" ? (tgt || sid) : (S.axis === "peak" ? "peak" : g.unit), g);
+    var scale = 1, peak = tgt ? viewMax(tgt) : 0;     // the predicted signal's highest value in view
+    if (S.axis === "peak") {
+      var mx = peak;
+      if (!mx) qs.forEach(function (q) { mx = Math.max(mx, q[4]); });
+      scale = mx ? 100 / mx : 1;
+    }
+    // a very wide 95% band would flatten everything else: cap the axis at 2x the observed peak
+    var cap = peak ? 2 * peak * scale : Infinity, top95 = 0, clipped = false;
+    qs.forEach(function (q) { top95 = Math.max(top95, q[4] * scale); });
+    if (top95 > cap) {
+      clipped = true;
+      ytop[yaxis] = Math.max(ytop[yaxis] || 0, cap, gmax[yaxis] || 0);
+    } else if (S.axis === "peak" && top95 > 100) {
+      ytop[yaxis] = Math.max(ytop[yaxis] || 0, top95);           // the % axis is fixed at 105: make room
+    }
+    var xs = [], lo95 = [], lo50 = [], med = [], hi50 = [], hi95 = [];
+    var off = idxOf(wk30(dataY));
+    qs.forEach(function (q, k) {
+      var ti = ri + h0 + k;
+      xs.push(wdate(overlay ? base + ti - off : ti));
+      lo95.push(q[0] * scale); lo50.push(q[1] * scale); med.push(q[2] * scale); hi50.push(q[3] * scale); hi95.push(q[4] * scale);
+    });
+    var col = color(g.slot), back = xs.slice().reverse();
+    [[lo95, hi95, 0.25, "95%"], [lo50, hi50, 0.5, "50%"]].forEach(function (b) {
+      fcTraces.push({type: "scatter", mode: "lines", x: xs.concat(back), y: b[1].concat(b[0].slice().reverse()),
+                     fill: "toself", fillcolor: rgba(col, b[2]), line: {width: 0}, hoverinfo: "skip", yaxis: yaxis,
+                     showlegend: false, name: g.label + " " + b[3]});
+    });
+    fcTraces.push({type: "scatter", mode: "lines+markers", x: xs, y: med, yaxis: yaxis, hoverinfo: "skip", showlegend: false,
+                   name: g.label + " median", line: {color: col, width: 2}, marker: {size: 5, color: col}});
+    var r = roRow(g, shortLabel(g), false);
+    r.fc = true;
+    r.sub = "ref. " + shortDate(ref) + " · data to " + shortDate(wdate(ri - 1));
+    r.title = g.label + ": median and 50% interval (reference date " + ref + ")";
+    var r95 = roRow(g, "95% interval", false);
+    r95.fc = true; r95.fc95 = true; r95.title = g.label + ": 95% interval (reference date " + ref + ")";
+    xs.forEach(function (x, k) {
+      r.vals[x] = [med[k], qs[k][2], qs[k][1], qs[k][3]]; r.xs.push(x);
+      r95.vals[x] = [hi95[k], qs[k][2], qs[k][0], qs[k][4]]; r95.xs.push(x);
+    });
+    r95.yaxis = yaxis;
+    rows.push(r, r95);
+    fcNotes.push(g.label + ", reference date " + ref + " (data through " + wdate(ri - 1) + "): line = median, bands = 50% and 95% intervals" +
+                 (S.date ? "." : "; pin a date to see the forecast made at that time."));
+    if (clipped) fcNotes.push("The 95% band runs above the chart (the axis stops at twice the highest observed value in view); the panel below gives its full range.");
+  });
+  var traces = past.concat(current, fcTraces);       // current season, then forecasts, on top
 
   var notes = [];
   if (missing.length) notes.push("Not reported for " + locName(S.loc) + ": " + missing.join(", ") + ".");
   if (empty.length) notes.push("No data in this range: " + empty.join(", ") + ".");
   if (!sel.length) notes.push("Pick a source above to plot it.");
+  notes = notes.concat(fcNotes);
   if (overlay) notes.push("Faint lines are earlier seasons, aligned by MMWR week (season = week 30 to week 29, ~Aug to Jul), labelled at their peak; the bold line is " + slabel(bold) + ".");
   if (S.view === "overlay" && !overlay) notes.push("Select two or more seasons to overlay them.");
   if (!overlay && bl.length > 1) notes.push("\u2afd marks skipped seasons (the gap is shortened to two weeks).");
@@ -838,21 +940,37 @@ function render() {
     });
     if (S.axis === "peak") layout.yaxis.range = [0, 105];
   }
+  Object.keys(ytop).forEach(function (ya) {
+    var name = ya === "y" ? "yaxis" : "yaxis" + ya.slice(1);
+    if (layout[name]) { layout[name].range = [0, Math.max(ytop[ya] * 1.03, S.axis === "peak" ? 105 : 0)]; layout[name].autorange = false; }
+  });
+  RO.ytop = ytop;
   if (!groups.length) layout.yaxis = {visible: false};
   Plotly.react("chart", traces, layout, {responsive: true, displaylogo: false,
     modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d"],
     toImageButtonOptions: {filename: "flu-surveillance-" + S.loc, scale: 2}});
-  if (RO.view !== S.view) { RO.paused = false; RO.hoverX = null; RO.view = S.view; }
+  if (RO.view !== S.view) { RO.hoverX = null; RO.view = S.view; }
+  RO.base = base;
   buildReadout(rows, overlay);
   placeReadout();
-  renderTable(sel);
+  renderTable(sel.filter(function (sid) { return !isFc(sid); }));
 }
 
 // ---------------------------------------------------------------- readout: a fixed legend that shows the values at the guideline
 // The guideline follows the mouse over the plot; space (or the pause button) freezes it so the panel can be
 // scrolled or the mouse used elsewhere. Off the plot the panel shows the latest week.
-var RO = {rows: [], allX: [], latest: null, hoverX: null, x: null, paused: false, inside: false, folded: false,
-          cells: [], overlay: false, view: null, plot: null};
+var RO = {rows: [], allX: [], latest: null, hoverX: null, inside: false, folded: false,
+          cells: [], overlay: false, view: null, plot: null, base: 0};
+function toX(d) {        // a real week -> where it is drawn (overlay: the same week of the plotted season)
+  if (!d || !RO.overlay) return d;
+  var i = dIdx(d);
+  return wdate(RO.base + i - idxOf(wk30(seasonOf(i))));
+}
+function fromX(x) {      // where the mouse is -> a real week (overlay: in the bold, latest selected season)
+  if (!x || !RO.overlay) return x;
+  var ys = years();
+  return wdate(dIdx(x) - RO.base + idxOf(wk30(ys[ys.length - 1])));
+}
 try { RO.folded = localStorage.getItem(STORE + "-readout") === "folded"; } catch (e) {}
 var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 function longDate(d) { return MON[+d.slice(5, 7) - 1] + " " + (+d.slice(8, 10)) + ", " + d.slice(0, 4); }
@@ -882,13 +1000,15 @@ function buildReadout(rows, overlay) {
       sq.style.background = color(r.slot); h.appendChild(sq); h.appendChild(document.createTextNode(r.src.label));
       col.appendChild(h); body.appendChild(col);
     }
-    if (overlay && r.group !== grp) { col.appendChild(el("div", {"class": "ro-grp"}, r.group)); grp = r.group; }
+    if (overlay && r.group && r.group !== grp) { col.appendChild(el("div", {"class": "ro-grp"}, r.group)); grp = r.group; }
+    if (r.sub) col.appendChild(el("div", {"class": "ro-grp"}, r.sub));
     var row = el("div", {"class": "ro-row" + (r.past ? " past" : ""), title: r.title});
     var sw = dashSvg(r.slot, r.dash);
     if (r.past) sw.style.opacity = Math.min(1, r.opacity + 0.25);
     row.appendChild(sw); row.appendChild(el("span", {"class": "nm"}, r.name));
     var v = el("span", {"class": "v"}, "–");
     row.appendChild(v); col.appendChild(row); RO.cells.push(v);
+    if (r.fc) return;                   // forecasts do not move "latest" or the weeks the pin steps through
     var lx = r.xs[r.xs.length - 1];
     if (!r.past && lx && (!RO.latest || lx > RO.latest)) RO.latest = lx;
     r.xs.forEach(function (x) { if (!seen[x]) { seen[x] = 1; RO.allX.push(x); } });
@@ -910,23 +1030,35 @@ function placeReadout() {           // the plot area, for the guideline and poin
   showReadout();
 }
 function showReadout() {
-  var mode = RO.paused ? "paused" : (RO.hoverX ? "hover" : "latest");
-  var x = RO.paused ? RO.x : (RO.hoverX || RO.latest);
-  var when = $("rowhen"), ro = $("readout");
-  ro.classList.toggle("paused", RO.paused);
-  $("ropause").textContent = RO.paused ? "resume" : "pause";
-  $("ropause").setAttribute("aria-pressed", RO.paused ? "true" : "false");
-  $("rohint").textContent = RO.paused ? "Paused: space resumes · Shift+← → moves a week"
-                                      : "Hover the chart to read values · space pauses";
+  var pinned = !!S.date, mode = pinned ? "pinned" : (RO.hoverX ? "hover" : "latest");
+  var x = pinned ? toX(S.date) : (RO.hoverX || RO.latest);
+  var when = $("rowhen"), ro = $("readout"), anyFc = RO.rows.some(function (r) { return r.fc; });
+  ro.classList.toggle("paused", pinned);
+  $("ropause").textContent = pinned ? "unpin" : "pin date";
+  $("ropause").setAttribute("aria-pressed", pinned ? "true" : "false");
+  $("rohint").textContent = pinned
+    ? "Space unpins · Shift+← → steps a week" + (anyFc ? " · forecasts shown are the ones made with data through this week" : "")
+    : "Hover the chart to read values · space pins the date" + (anyFc ? " (forecasts follow the pinned date)" : "");
   if (!x) { when.textContent = "No data in view"; } else {
-    var d = RO.overlay ? "MMWR week " + mmwrWeek(x) + " (≈ " + shortDate(x) + ")" : "week ending " + longDate(x);
-    when.textContent = (mode === "latest" ? "Latest · " : "") + d;
+    var d = RO.overlay ? "MMWR week " + mmwrWeek(x) + " (" + (pinned ? longDate(S.date) : "≈ " + shortDate(x)) + ")" : "week ending " + longDate(x);
+    when.textContent = (mode === "latest" ? "Latest · " : mode === "pinned" ? "Pinned · " : "") + d;
   }
   RO.rows.forEach(function (r, k) {
     var c = RO.cells[k], hit = x ? r.vals[x] : null, stale = null;
-    if (!hit && mode === "latest" && !RO.overlay && r.xs.length) { stale = r.xs[r.xs.length - 1]; hit = r.vals[stale]; }
+    if (!hit && mode === "latest" && !RO.overlay && !r.fc && r.xs.length) { stale = r.xs[r.xs.length - 1]; hit = r.vals[stale]; }
     c.textContent = "";
     if (!hit) { c.textContent = "–"; return; }
+    if (r.fc95) {                      // 95% interval, flagged when it runs above the chart
+      c.textContent = fmt(hit[2], r.unit) + "\u2013" + fmt(hit[3], r.unit);
+      var top = (RO.ytop || {})[r.yaxis];
+      if (top && hit[0] > top * 1.03) c.appendChild(el("small", {title: "the band runs above the top of the chart"}, "\u25b2 off chart"));
+      return;
+    }
+    if (r.fc) {                        // median, then the 50% interval
+      c.textContent = S.axis === "peak" ? Math.round(hit[0]) + "%" : fmt(hit[1], r.unit);
+      c.appendChild(el("small", {title: "50% interval"}, fmt(hit[2], r.unit) + "–" + fmt(hit[3], r.unit)));
+      return;
+    }
     if (S.axis === "peak") {
       c.textContent = Math.round(hit[0]) + "%";
       c.appendChild(el("small", {}, fmt(hit[1], r.unit)));
@@ -939,23 +1071,23 @@ function showReadout() {
   var px = fl.xaxis.l2p(fl.xaxis.d2l(x));
   if (!(px >= 0 && px <= P.w)) { g.style.display = "none"; return; }
   g.style.left = (P.l + px) + "px"; g.style.display = "block";
-  g.classList.toggle("paused", RO.paused);
+  g.classList.toggle("paused", pinned);
 }
-function togglePause() {
-  if (RO.paused) { RO.paused = false; RO.hoverX = RO.inside ? RO.x : null; }
-  else { RO.x = RO.hoverX || RO.latest; if (!RO.x) return; RO.paused = true; }
-  showReadout();
+function togglePause() {            // pin / unpin the date; forecasts are redrawn for the pinned week
+  if (S.date) { RO.hoverX = RO.inside ? toX(S.date) : null; S.date = null; }
+  else { var x = RO.hoverX || RO.latest; if (!x) return; S.date = fromX(x); }
+  render();
 }
-function nudge(d) {                 // paused: move the guideline to the previous / next week that has data
-  var a = RO.allX, k = a.indexOf(RO.x);
-  if (k < 0) { k = 0; while (k < a.length && a[k] < RO.x) k++; k = d > 0 ? k : k - 1; }   // between weeks
+function nudge(d) {                 // pinned: move to the previous / next week that has data
+  var a = RO.allX, cur = toX(S.date), k = a.indexOf(cur);
+  if (k < 0) { k = 0; while (k < a.length && a[k] < cur) k++; k = d > 0 ? k : k - 1; }   // between weeks
   else k += d;
   k = Math.max(0, Math.min(a.length - 1, k));
-  if (a[k]) { RO.x = a[k]; showReadout(); }
+  if (a[k] && a[k] !== cur) { S.date = fromX(a[k]); render(); }
 }
 function onPointer(e) {
   RO.inside = true;
-  if (RO.paused || $("readout").contains(e.target) || !RO.plot) return;
+  if (S.date || $("readout").contains(e.target) || !RO.plot) return;
   var fl = $("chart")._fullLayout;
   if (!fl || !fl.xaxis) return;
   var r = $("chart").getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, P = RO.plot, x = null;
@@ -1067,13 +1199,13 @@ $("prev").onclick = function () { step(-1); };
 $("next").onclick = function () { step(1); };
 $("theme").onclick = themeToggle;
 $("csv").onclick = downloadCsv;
-$("reset").onclick = function () { S.sel = DEFAULTS.slice(); S.seasons = [CURY]; S.axis = "unit"; S.view = "timeline"; S.map = "change"; render(); };
+$("reset").onclick = function () { S.sel = DEFAULTS.slice(); S.seasons = [CURY]; S.axis = "unit"; S.view = "timeline"; S.map = "change"; S.date = null; render(); };
 $("q").onkeydown = function (e) { if (e.key === "Enter") { setLoc(this.value); this.select(); } };
 $("q").onchange = function () { setLoc(this.value); };
 document.addEventListener("keydown", function (e) {
   var t = e.target.tagName;
   if (t === "INPUT" || t === "SELECT" || t === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.shiftKey && RO.paused && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { nudge(e.key === "ArrowRight" ? 1 : -1); e.preventDefault(); }
+  if (e.shiftKey && S.date && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { nudge(e.key === "ArrowRight" ? 1 : -1); e.preventDefault(); }
   else if (e.key === "ArrowRight") { step(1); e.preventDefault(); }
   else if (e.key === "ArrowLeft") { step(-1); e.preventDefault(); }
   else if (e.key === "/") { e.preventDefault(); $("q").focus(); $("q").select(); }
@@ -1084,7 +1216,7 @@ cw.addEventListener("pointermove", onPointer);
 cw.addEventListener("pointerdown", onPointer);
 cw.addEventListener("pointerleave", function () {
   RO.inside = false;
-  if (!RO.paused && RO.hoverX) { RO.hoverX = null; showReadout(); }
+  if (!S.date && RO.hoverX) { RO.hoverX = null; showReadout(); }
 });
 $("ropause").onclick = togglePause;
 $("rofold").onclick = function () {
@@ -1097,7 +1229,7 @@ document.addEventListener("keydown", function (e) {
   if (e.key !== " " || e.metaKey || e.ctrlKey || e.altKey) return;
   var t = e.target.tagName;
   if (t === "INPUT" || t === "TEXTAREA" || t === "SELECT") return;
-  if (!RO.inside && !RO.paused) return;
+  if (!RO.inside && !S.date) return;
   e.preventDefault(); e.stopPropagation(); spaceHeld = true;
   if (!e.repeat) togglePause();
 }, true);
