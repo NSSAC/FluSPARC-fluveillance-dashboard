@@ -21,6 +21,7 @@ PLOTLY = HERE / "vendor" / "plotly-basic-2.35.2.min.js"
 ASSETS = HERE / "assets" / "web"          # small copies made by fludash/assets/make_web_assets.py
 DEFAULT_SINCE = "2010-08-01"
 FC_QUANTILES = [0.025, 0.25, 0.5, 0.75, 0.975]     # 95% band, 50% band (IQR), median
+VINTAGE_WEEKS = 20          # each release is drawn over its last 20 weeks (later revisions are small)
 
 
 def _round(v):
@@ -76,6 +77,78 @@ def forecast_payload(fc: pd.DataFrame, keep: set) -> tuple[dict, dict]:
     return out, last
 
 
+def _read(name: str) -> pd.DataFrame | None:
+    for f in (HARMONIZED / f"{name}.parquet", HARMONIZED / f"{name}.csv.gz", HARMONIZED / f"{name}.csv"):
+        if f.exists():
+            try:
+                return pd.read_parquet(f) if f.suffix == ".parquet" else pd.read_csv(f, dtype={"location": str})
+            except ImportError:
+                continue
+    return None
+
+
+def vintage_payload(keep: set, t0: pd.Timestamp) -> dict | None:
+    """Revisions of a signal (FluSight NHSN admissions):
+    {sid, k, through: [data-through date of each release], asof: [release dates],
+     data: {abbr: {lo: [i0, mins], hi: [i0, maxes], v: [last k values of each release, or 0]}}}
+    lo/hi = lowest/highest value ever reported for each week; i0 = week index from t0."""
+    v = _read("vintages")
+    if v is None or v.empty:
+        return None
+    v = v[v["source"].isin(keep)].copy()
+    if v.empty:
+        return None
+    v["sid"] = v["source"] + "." + v["signal"]
+    sid = v["sid"].iloc[0]                       # one revised signal for now
+    v = v[v["sid"] == sid]
+    v["as_of"], v["date"] = pd.to_datetime(v["as_of"]), pd.to_datetime(v["date"])
+    v = v[v["date"] >= t0]
+    thr = v.groupby("as_of")["date"].max().sort_index()
+    thr = thr[~thr.duplicated(keep="first")]                # the first release with data through a week
+    v = v[v["as_of"].isin(thr.index)]
+    v["i"] = ((v["date"] - t0).dt.days // 7).astype(int)
+    k = VINTAGE_WEEKS
+    data = {}
+    for abbr, g in v.groupby("abbr", sort=True):
+        rng = g.groupby("i")["value"].agg(["min", "max"])
+        i0 = int(rng.index.min())
+        lo = [None] * (int(rng.index.max()) - i0 + 1)
+        hi = list(lo)
+        for i, r in rng.iterrows():
+            lo[i - i0], hi[i - i0] = _round(float(r["min"])), _round(float(r["max"]))
+        rel = []
+        by = {a: dict(zip(gg["i"].tolist(), gg["value"].tolist())) for a, gg in g.groupby("as_of")}
+        for a, d in thr.items():
+            last = int((d - t0).days // 7)
+            s = by.get(a, {})
+            vals = [_round(float(s[i])) if i in s else None for i in range(last - k + 1, last + 1)]
+            rel.append(vals if any(x is not None for x in vals) else 0)
+        data[abbr] = {"lo": [i0, lo], "hi": [i0, hi], "v": rel}
+    return {"sid": sid, "k": k, "through": [f"{d:%Y-%m-%d}" for d in thr],
+            "asof": [f"{a:%Y-%m-%d}" for a in thr.index], "data": data}
+
+
+def scores_payload(keep: set, baseline: str | None) -> dict | None:
+    """{h: [0..3], baseline: sid, data: {abbr: {sid: {reference_date: [[WIS by horizon],
+    [coverage by horizon: 2 = inside the 50% interval, 1 = inside the 95% only, 0 = outside]]}}}}"""
+    sc = _read("forecast_scores")
+    if sc is None or sc.empty:
+        return None
+    sc = sc[sc["source"].isin(keep)].copy()
+    sc["sid"] = sc["source"] + "." + sc["signal"]
+    sc["ref"] = pd.to_datetime(sc["reference_date"]).dt.strftime("%Y-%m-%d")
+    hs = [0, 1, 2, 3]
+    sc = sc[sc["horizon"].isin(hs)]
+    sc["cov"] = (sc["cov95"].astype(float) + (sc["cov50"].astype(float) * sc["cov95"].astype(float)))
+    w = sc.pivot_table(index=["abbr", "sid", "ref"], columns="horizon", values="wis").reindex(columns=hs)
+    c = sc.pivot_table(index=["abbr", "sid", "ref"], columns="horizon", values="cov").reindex(columns=hs).reindex(w.index)
+    data = {}
+    for (abbr, sid, ref), wr, cr in zip(w.index, w.to_numpy().tolist(), c.to_numpy().tolist()):
+        data.setdefault(abbr, {}).setdefault(sid, {})[ref] = [
+            [None if x != x else _round(x) for x in wr], [None if x != x else int(x) for x in cr]]
+    return {"h": hs, "baseline": baseline, "data": data}
+
+
 def payload(public: bool = False, since: str = DEFAULT_SINCE) -> dict:
     df = load_harmonized()
     manifest = json.loads((HARMONIZED / "manifest.json").read_text())
@@ -103,6 +176,9 @@ def payload(public: bool = False, since: str = DEFAULT_SINCE) -> dict:
     fc = load_forecasts()
     forecasts, fc_last = forecast_payload(fc, keep) if fc is not None else ({}, {})
     last.update(fc_last)
+    base = next((f"{s['key']}.{s['baseline']}" for s in srcs if s.get("baseline")), None)
+    vintages = vintage_payload(keep, t0)
+    scores = scores_payload(keep, base)
 
     loc = locations()
     present = set(df["abbr"].dropna())
@@ -119,7 +195,7 @@ def payload(public: bool = False, since: str = DEFAULT_SINCE) -> dict:
             "snapshot": s.get("snapshot"), "remote_updated": s.get("remote_updated"),
             "fetched_at": s.get("fetched_at"), "error": s.get("error"), "slot": slot,
             "restricted_reason": s.get("restricted_reason"), "kind": s.get("kind", "series"),
-            "target": s.get("target"),
+            "target": s.get("target"), "baseline": s.get("baseline"),
             "signals": [{"key": r.signal, "label": r.label, "unit": r.unit,
                          "description": r.description, "default": bool(r.default),
                          "last_week": last.get(f"{s['key']}.{r.signal}")}
@@ -128,7 +204,7 @@ def payload(public: bool = False, since: str = DEFAULT_SINCE) -> dict:
             "harmonized_at": manifest.get("built_at"), "public": public,
             "t0": f"{t0:%Y-%m-%d}", "nweeks": int((t1 - t0).days // 7 + 1),
             "data_through": f"{t1:%Y-%m-%d}", "locations": locs, "sources": sources,
-            "series": series, "forecasts": forecasts}
+            "series": series, "forecasts": forecasts, "vintages": vintages, "scores": scores}
 
 
 def _img(name: str, tag: str) -> str:

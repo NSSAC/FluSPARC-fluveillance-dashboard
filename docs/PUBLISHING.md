@@ -23,6 +23,8 @@ branch, which GitHub Pages serves. One script does the whole thing: `./publish_p
 The **FluX forecasts** *are* in the public page (they are published weekly). Their repository is private,
 so whoever runs `./publish_pages.sh --update` needs an SSH key with read access to
 `NSSAC/FluX-forecasting`; without it the FluX pull is skipped and the last pulled forecasts are used.
+The FluSight ensemble (the baseline for the forecast scores) and the NHSN revision history come from the
+public FluSight hub; the revision file is a ~100 MB download each Wednesday.
 
 ## 1. Before the first push (done once, already done for this repo)
 

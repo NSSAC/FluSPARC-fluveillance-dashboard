@@ -115,8 +115,14 @@ main { padding: 10px 16px 40px; max-width: 1500px; }
 #note { color: var(--ink2); font-size: 12px; min-height: 18px; margin: 8px 2px 4px; }
 #chart { width: 100%; height: 540px; min-width: 0; max-width: 100%; }
 .chartwrap { position: relative; min-width: 0; }
-#guide { position: absolute; width: 0; border-left: 1px solid var(--ink2); pointer-events: none; display: none; z-index: 2; }
-#guide.paused { border-left: 2px solid var(--accent); }
+#guide { position: absolute; width: 0; border-left: 1px dashed var(--ink2); pointer-events: none; display: none; z-index: 2; }
+#setguide { position: absolute; width: 0; border-left: 2px solid var(--accent); pointer-events: none; display: none; z-index: 3; }
+#setguide.auto { opacity: 0.75; }
+#setlab { position: absolute; top: 0; transform: translate(-50%, -100%); background: var(--accent); color: #fff;
+  font-size: 11px; font-weight: 600; line-height: 16px; padding: 0 6px; border-radius: 4px 4px 0 0; white-space: nowrap;
+  font-variant-numeric: tabular-nums; }
+#setlab.l { transform: translate(-1px, -100%); border-radius: 0 4px 0 0; }
+#setlab.r { transform: translate(calc(-100% + 1px), -100%); border-radius: 4px 0 0 0; }
 #readout { display: none; margin: 4px 0 0; font-size: 11.5px; color: var(--ink);
   background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; }
 #readout.paused { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -139,6 +145,20 @@ main { padding: 10px 16px 40px; max-width: 1500px; }
 .ro-row .v { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ro-row .v small { color: var(--muted); font-size: 10px; margin-left: 3px; }
 .ro-row.past .nm, .ro-row.past .v { color: var(--muted); }
+.ro-row .sw.band { width: 14px; height: 8px; border-radius: 2px; margin: 0 1px; }
+.evalbox { margin: 8px 0 0; background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; padding: 6px 10px 8px; }
+.ev-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 12px; }
+.ev-head b { font-weight: 650; }
+.ev-head span { color: var(--muted); font-size: 11px; }
+.ev-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 6px 18px; margin-top: 4px; }
+.ev { min-width: 0; }
+.ev-ttl { font-size: 12px; font-weight: 600; color: var(--ink); line-height: 16px; }
+.ev-ttl small { font-weight: 400; color: var(--ink2); font-size: 11px; }
+.evchart { width: 100%; height: 190px; }
+.ev-cap { font-size: 11px; color: var(--ink2); line-height: 15px; min-height: 15px; }
+.ev-foot { font-size: 11px; color: var(--ink2); line-height: 15px; margin: 8px 0 0; border-top: 1px solid var(--grid); padding-top: 6px; }
+.ev-foot p { margin: 0 0 4px; }
+.ev-foot b { color: var(--ink); font-weight: 600; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th { text-align: left; color: var(--ink2); font-weight: 600; border-bottom: 1px solid var(--axis); padding: 4px 8px; }
 td { border-bottom: 1px solid var(--grid); padding: 4px 8px; vertical-align: top; }
@@ -170,10 +190,11 @@ summary { cursor: pointer; font-weight: 650; }
     <div class="bar">
       <input id="q" list="locs" placeholder="state, e.g. VA or Virginia" title="type a code or name, Enter (shortcut: /)" autocomplete="off">
       <datalist id="locs"></datalist>
-      <button id="prev" title="previous location (←)" aria-label="previous location">◀</button>
+      <button id="prev" title="previous location (Shift+←)" aria-label="previous location">◀</button>
       <span id="pos" aria-live="polite"></span>
-      <button id="next" title="next location (→)" aria-label="next location">▶</button>
+      <button id="next" title="next location (Shift+→)" aria-label="next location">▶</button>
       <button id="theme" title="switch light / dark">◐</button>
+      <button id="reset" title="back to the default view, as on a first visit (US, default signals, latest season and date)">Reset</button>
     </div>
   </div>
 </header>
@@ -183,7 +204,7 @@ summary { cursor: pointer; font-weight: 650; }
       <div class="mapbox">
         <svg id="hexmap" role="group" aria-label="choose a location"></svg>
         <div class="maplegend" id="maplegend"></div>
-        <div class="maphint">Click a state (or US) · ← → steps through.</div>
+        <div class="maphint">Click a state (or US) · Shift+← → steps through.</div>
       </div>
       <div class="sources" id="sources"></div>
     </div>
@@ -192,8 +213,7 @@ summary { cursor: pointer; font-weight: 650; }
         <span class="quick" id="quick"></span></div>
       <span><span class="lbl">View</span><span class="seg" id="view"></span></span>
       <span><span class="lbl">Y-axes</span><span class="seg" id="axis"></span></span>
-      <span><button id="csv" title="download the series in view as CSV">Download CSV</button>
-        <button id="reset" title="back to the default selection">Reset</button></span>
+      <span><button id="csv" title="download the series in view as CSV">Download CSV</button></span>
     </div>
   </div>
   <div id="note"></div>
@@ -201,13 +221,39 @@ summary { cursor: pointer; font-weight: 650; }
     <div class="chartwrap" id="chartwrap">
       <div id="chart" role="img" aria-label="time series chart"></div>
       <div id="guide"></div>
+      <div id="setguide"><span id="setlab"></span></div>
     </div>
     <div id="readout" aria-live="off">
       <div class="ro-head"><span class="ro-when" id="rowhen"></span><span class="ro-hint" id="rohint"></span>
-        <button id="ropause" title="pin the date at the guideline (space); forecasts follow the pinned date">pin date</button>
+        <button id="ropause" title="set the date (space sets it at the mouse); forecasts follow the set date">set date</button>
         <button id="rofold" title="hide / show the values" aria-expanded="true">−</button></div>
       <div class="ro-body" id="robody"></div>
     </div>
+    <section class="evalbox" id="evalbox" hidden aria-label="forecast scores">
+      <div class="ev-head"><b>Forecast scores (WIS<sup>1</sup>)</b><span id="evsub"></span></div>
+      <div class="ev-grid">
+        <div class="ev"><div class="ev-ttl" id="ev1t"></div><div class="evchart" id="ev1"></div><div class="ev-cap" id="ev1c"></div></div>
+        <div class="ev"><div class="ev-ttl" id="ev2t"></div><div class="evchart" id="ev2"></div><div class="ev-cap" id="ev2c"></div></div>
+      </div>
+      <div class="ev-foot">
+        <p><sup>1</sup> <b>WIS, the weighted interval score,</b> measures how good a forecast turned out once the true value is known.
+          Lower is better, and it is in the units of the data (admissions per week), so it is larger in big states and at the peak.
+          A forecast gives a median and a set of prediction intervals (here 11 of them: 10%, 20%, &hellip;, 90%, 95% and 98%).
+          Each interval is charged its <i>width</i> (the price of being vague) plus, when the observed value falls outside it, a
+          <i>miss penalty</i> that grows with how far outside it fell and with the interval's confidence. WIS is a weighted
+          average of these interval charges and the median's absolute error, so a forecast with its median on the observed value and
+          narrow intervals scores near 0; a forecast with no intervals would score its absolute error.
+          In symbols, for observed value <i>y</i>, median <i>m</i> and intervals [<i>l<sub>k</sub></i>, <i>u<sub>k</sub></i>] at levels 1&minus;&alpha;<sub>k</sub>:
+          WIS = [&frac12;|<i>y</i>&minus;<i>m</i>| + &Sigma;<sub>k</sub> (&alpha;<sub>k</sub>/2)&middot;IS<sub>k</sub>] / (K + &frac12;), with
+          IS<sub>k</sub> = (<i>u<sub>k</sub></i>&minus;<i>l<sub>k</sub></i>) + (2/&alpha;<sub>k</sub>)&middot;(<i>l<sub>k</sub></i>&minus;<i>y</i>)<sub>+</sub> + (2/&alpha;<sub>k</sub>)&middot;(<i>y</i>&minus;<i>u<sub>k</sub></i>)<sub>+</sub> and K = 11.</p>
+        <p><b>Relative WIS and the baseline.</b> Because WIS depends on the size of the epidemic, each model is compared with the
+          <b>FluSight ensemble</b> (CDC's combination of all models submitted to the FluSight forecast hub), drawn as the dotted line:
+          relative WIS = the model's total WIS &divide; the ensemble's total WIS over the same forecasts (location, reference dates, horizons).
+          Below 1&times; the model beat the ensemble; above 1&times; it did worse. Scores use the latest, fully revised NHSN data,
+          not the data available when the forecast was made. Horizon h is the week ending h weeks after the reference date
+          (h0 = the week after the last reported week).</p>
+      </div>
+    </section>
   </div>
   <h2>Latest values · <span id="tloc"></span></h2>
   <div class="tablewrap"><table id="latest"></table></div>
@@ -257,8 +303,10 @@ var LOCS = D.locations;
 
 // ---------------------------------------------------------------- state
 var S = {loc: "US", sel: DEFAULTS.slice(), seasons: [CURY], axis: "unit", view: "timeline", map: "change",
-         date: null};      // date: the pinned week (week-ending Saturday) or null = follow the latest data
+         date: null};      // date: the set week (week-ending Saturday); null = the latest week with data
 var FC = D.forecasts || {};
+var VT = D.vintages || null;          // revisions: {sid, k, through, asof, data: {abbr: {lo, hi, v}}}
+var SC = D.scores || null;            // forecast scores: {h, baseline, data: {abbr: {sid: {ref: [[WIS], [coverage]]}}}}
 var MAPMODES = [["change", "1-week change"], ["level", "% of last season's peak"]];
 var VIEWS = [["timeline", "Timeline"], ["overlay", "Overlay seasons"]];
 var AXES = [["unit", "One per unit"], ["signal", "One per signal"], ["peak", "% of peak"], ["panels", "Stacked panels"]];
@@ -372,7 +420,7 @@ function getSeries(sid, loc) { return (D.series[loc] || {})[sid] || null; }   //
 function isFc(sid) { return SIG[sid] && SIG[sid].kind === "forecast"; }
 function dIdx(d) { return idxOf(Date.parse(d + "T00:00:00Z")); }
 function fcByRef(sid, loc) { return ((FC[sid] || {}).data || {})[loc] || null; }   // {reference_date: [h0, rows]}
-function fcRef(sid, loc) {   // the forecast to draw: made with data through the pinned week, else the latest
+function fcRef(sid, loc) {   // the forecast to draw: made with data through the set week, else the latest
   var by = fcByRef(sid, loc);
   if (!by) return null;
   if (S.date) { var r = wdate(dIdx(S.date) + 1); return by[r] ? r : null; }
@@ -384,6 +432,21 @@ function rgba(hex, a) {
   if (!m) return hex;
   var n = parseInt(m[1], 16);
   return "rgba(" + (n >> 16) + "," + (n >> 8 & 255) + "," + (n & 255) + "," + a + ")";
+}
+function vget(a, j) { if (!a) return null; var v = a[1][j - a[0]]; return v === undefined ? null : v; }   // [offset, values]
+function polyRuns(xs, lo, hi, fill, yaxis, name) {   // a filled band, one polygon per run without gaps
+  var out = [], a = -1;
+  for (var k = 0; k <= xs.length; k++) {
+    var ok = k < xs.length && lo[k] != null && hi[k] != null;
+    if (ok && a < 0) a = k;
+    if (!ok && a >= 0) {
+      var X = xs.slice(a, k), L = lo.slice(a, k), H = hi.slice(a, k);
+      out.push({type: "scatter", mode: "lines", x: X.concat(X.slice().reverse()), y: H.concat(L.slice().reverse()),
+                fill: "toself", fillcolor: fill, line: {width: 0}, hoverinfo: "skip", showlegend: false, yaxis: yaxis, name: name});
+      a = -1;
+    }
+  }
+  return out;
 }
 function slice(sid, loc, i0, i1) {   // global week indices + values within [i0, i1]
   var s = getSeries(sid, loc), idx = [], y = [], any = false;
@@ -709,7 +772,7 @@ function render() {
   var bold = ys[ys.length - 1];                         // overlay: the latest selected season is the bold one
   var base = idxOf(wk30(CURY));                        // overlay x positions are this season's weeks
   var sel = selected(), missing = [], empty = [];
-  var groups = [], groupOf = {}, past = [], current = [], labels = [], rows = [], fcSel = [], fcNotes = [];
+  var groups = [], groupOf = {}, past = [], current = [], labels = [], rows = [], fcSel = [], fcNotes = [], bands = [];
   var gmax = {}, ytop = {};          // per y-axis: largest observed value plotted; capped top for forecast bands
   function groupFor(gk, g) {
     if (!(gk in groupOf)) { groupOf[gk] = groups.length; groups.push({key: gk, unit: g.unit, label: g.label, slots: {}}); }
@@ -770,7 +833,51 @@ function render() {
       if (best >= 0) labels.push({sid: sid, x: p.x[best], y: y[best], yref: yaxis, text: slabel(p.y)});
     });
     rows = rows.concat(ovRows);
+    if (VT && sid === VT.sid && VT.data[S.loc]) addRevisions(g, pieces, mx, yaxis);
   });
+
+  // revisions: band = every value ever published for a week; with a set date, the release made then as a thick line
+  function addRevisions(g, pieces, mx, yaxis) {
+    var vd = VT.data[S.loc], col = color(g.slot), sc = S.axis === "peak" ? (mx ? 100 / mx : 1) : 1;
+    var kv = S.date ? VT.through.indexOf(S.date) : -1, known = kv >= 0 && vd.v[kv] ? vd.v[kv] : null;
+    var k0 = known ? dIdx(S.date) - VT.k + 1 : 0;
+    var rRev = roRow(g, "published range", false);
+    rRev.band = true; rRev.aux = true;
+    rRev.title = g.label + ": lowest and highest value published for the week across " + VT.asof.length + " weekly releases";
+    var rKn = known ? roRow(g, "as published " + shortDate(VT.asof[kv]), false) : null;
+    if (rKn) { rKn.aux = true; rKn.title = g.label + " as published on " + VT.asof[kv] + " (data through " + S.date + ")"; }
+    var anyBand = false, anyKnown = false;
+    pieces.forEach(function (p) {
+      if (overlay && p.y !== bold) return;
+      var lo = [], hi = [], kx = [], ky = [];
+      p.s.idx.forEach(function (j, k) {
+        var a = vget(vd.lo, j), b = vget(vd.hi, j);
+        lo.push(a == null ? null : a * sc); hi.push(b == null ? null : b * sc);
+        if (a != null && b > a) { anyBand = true; rRev.vals[p.x[k]] = [b * sc, a, b]; rRev.xs.push(p.x[k]); }
+        if (known && j >= k0 && j < k0 + VT.k) {
+          var v = known[j - k0];
+          kx.push(p.x[k]); ky.push(v == null ? null : v * sc);
+          if (v != null) { rKn.vals[p.x[k]] = [v * sc, v]; rKn.xs.push(p.x[k]); }
+        }
+      });
+      bands.push.apply(bands, polyRuns(p.x, lo, hi, rgba(col, 0.22), yaxis, g.label + " published range"));
+      if (ky.some(function (v) { return v != null; })) {
+        anyKnown = true;
+        current.push({type: "scatter", mode: "lines+markers", x: kx, y: ky, yaxis: yaxis, hoverinfo: "skip", showlegend: false,
+                      connectgaps: false, name: g.label + " as published " + VT.asof[kv],
+                      line: {color: col, width: 3.2, dash: g.dash}, marker: {size: 4, color: col}});
+      }
+    });
+    if (anyKnown) {
+      current.forEach(function (t) { if (t.meta === g.sid) { t.line.width = 1.3; t.opacity = 0.7; } });   // the revised line steps back
+      rows.push(rKn);
+    }
+    if (anyBand) rows.push(rRev);
+    if (anyBand) fcNotes.unshift("Shaded band around " + g.label + ": the range of values published for each week across the weekly releases since " +
+      shortDate(VT.asof[0]) + " " + VT.asof[0].slice(0, 4) + " (recent weeks are revised as late reports arrive)." +
+      (anyKnown ? " Thick line: the data as published on " + longDate(VT.asof[kv]) + " (through " + longDate(S.date) + "), what forecasts made then saw; thin line: the latest revised data." : ""));
+    if (S.date && !known) fcNotes.unshift("No archived NHSN release with data through " + S.date + " (releases are archived from " + VT.through[0] + ").");
+  }
 
   // forecasts: median line + 50% and 95% bands, on the axis of the signal they predict
   var fcTraces = [];
@@ -805,15 +912,16 @@ function render() {
       xs.push(wdate(overlay ? base + ti - off : ti));
       lo95.push(q[0] * scale); lo50.push(q[1] * scale); med.push(q[2] * scale); hi50.push(q[3] * scale); hi95.push(q[4] * scale);
     });
-    var col = color(g.slot), back = xs.slice().reverse();
-    [[lo95, hi95, 0.25, "95%"], [lo50, hi50, 0.5, "50%"]].forEach(function (b) {
+    var col = color(g.slot), back = xs.slice().reverse(), isBase = g.src.baseline === g.key;
+    [[lo95, hi95, isBase ? 0.12 : 0.25, "95%"], [lo50, hi50, isBase ? 0.24 : 0.5, "50%"]].forEach(function (b) {
       fcTraces.push({type: "scatter", mode: "lines", x: xs.concat(back), y: b[1].concat(b[0].slice().reverse()),
                      fill: "toself", fillcolor: rgba(col, b[2]), line: {width: 0}, hoverinfo: "skip", yaxis: yaxis,
                      showlegend: false, name: g.label + " " + b[3]});
     });
     fcTraces.push({type: "scatter", mode: "lines+markers", x: xs, y: med, yaxis: yaxis, hoverinfo: "skip", showlegend: false,
-                   name: g.label + " median", line: {color: col, width: 2}, marker: {size: 5, color: col}});
+                   name: g.label + " median", line: {color: col, width: 2, dash: isBase ? "dot" : "solid"}, marker: {size: 5, color: col}});
     var r = roRow(g, shortLabel(g), false);
+    if (isBase) r.dash = "dot";
     r.fc = true;
     r.sub = "ref. " + shortDate(ref) + " · data to " + shortDate(wdate(ri - 1));
     r.title = g.label + ": median and 50% interval (reference date " + ref + ")";
@@ -826,10 +934,10 @@ function render() {
     r95.yaxis = yaxis;
     rows.push(r, r95);
     fcNotes.push(g.label + ", reference date " + ref + " (data through " + wdate(ri - 1) + "): line = median, bands = 50% and 95% intervals" +
-                 (S.date ? "." : "; pin a date to see the forecast made at that time."));
+                 (S.date ? "." : "; set an earlier date (\u2190 or space at the mouse) to see the forecast made then."));
     if (clipped) fcNotes.push("The 95% band runs above the chart (the axis stops at twice the highest observed value in view); the panel below gives its full range.");
   });
-  var traces = past.concat(current, fcTraces);       // current season, then forecasts, on top
+  var traces = bands.concat(past, current, fcTraces);       // bands under everything; current season, then forecasts, on top
 
   var notes = [];
   if (missing.length) notes.push("Not reported for " + locName(S.loc) + ": " + missing.join(", ") + ".");
@@ -849,7 +957,7 @@ function render() {
     paper_bgcolor: surf, plot_bgcolor: surf, font: {family: "system-ui, -apple-system, Segoe UI, sans-serif", size: 12, color: ink2},
     margin: {l: 64, r: 64, t: 26, b: 40}, hovermode: false,     // values are read from the fixed readout panel instead
     xaxis: {type: "date", gridcolor: grid, linecolor: axisc},
-    showlegend: false, uirevision: [S.loc, ys.join(), S.axis, S.view, sel.join()].join("|")
+    showlegend: false, uirevision: [S.loc, ys.join(), S.axis, S.view, sel.join(), RO.rev || 0].join("|")   // Reset also resets zoom
   };
   if (overlay) {
     layout.xaxis.range = [wdate(base - 0.5), wdate(base + 52.5)];
@@ -953,7 +1061,197 @@ function render() {
   RO.base = base;
   buildReadout(rows, overlay);
   placeReadout();
+  renderScores(fcSel);
   renderTable(sel.filter(function (sid) { return !isFc(sid); }));
+}
+
+// ---------------------------------------------------------------- forecast scores (WIS), two insets under the chart
+// (1) the forecast on the chart (made with data through the set date), scored per horizon once its weeks are observed;
+// (2) the season so far: every forecast of the season whose target week was observed by the set date.
+// The FluSight ensemble is the baseline (dotted); labels give relative WIS = model WIS / ensemble WIS on the same forecasts.
+var HS = [0, 1, 2, 3];
+function quant(a, p) {
+  if (!a.length) return null;
+  var s = a.slice().sort(function (x, y) { return x - y; }), h = (s.length - 1) * p, i = Math.floor(h);
+  return i + 1 < s.length ? s[i] + (h - i) * (s[i + 1] - s[i]) : s[i];
+}
+function fmtW(v) { return v == null ? "–" : v >= 100 ? Math.round(v).toLocaleString("en-US") : v >= 10 ? v.toFixed(1) : v.toFixed(2); }
+function fmtRel(v) { return v == null || !isFinite(v) ? "" : v.toFixed(2) + "×"; }
+var COVTXT = ["outside the 95% interval", "inside the 95%, outside the 50% interval", "inside the 50% interval"];
+function evLayout(ticktext, ytitle) {
+  var ink2 = css("--ink2"), grid = css("--grid"), axisc = css("--axis"), surf = css("--surface");
+  return {paper_bgcolor: surf, plot_bgcolor: surf, height: 190, margin: {l: 52, r: 8, t: 22, b: 34},
+          font: {family: "system-ui, -apple-system, Segoe UI, sans-serif", size: 11, color: ink2},
+          showlegend: false, hovermode: "closest", bargap: 0, barmode: "overlay",
+          xaxis: {range: [-0.5, 3.5], tickvals: HS, ticktext: ticktext, fixedrange: true, showgrid: false, linecolor: axisc, zeroline: false},
+          yaxis: {rangemode: "tozero", fixedrange: true, gridcolor: grid, zeroline: false, linecolor: axisc, showline: true,
+                  title: {text: ytitle, font: {size: 10, color: ink2}, standoff: 2}},
+          annotations: [], shapes: []};
+}
+function renderScores(fcSel) {
+  var box = $("evalbox"), base = SC ? SC.baseline : null, data = SC ? SC.data[S.loc] : null;
+  var models = fcSel.filter(function (sid) { return sid !== base; });
+  if (!models.length && fcSel.indexOf(base) >= 0) models = [base];
+  models = models.filter(function (sid) { return data && data[sid]; });
+  if (!models.length) { box.hidden = true; return; }
+  box.hidden = false;
+  var bsc = base && models.indexOf(base) < 0 && data[base] ? data[base] : null, bg = base && SIG[base];
+  var tgt = SIG[models[0]].target, ts = tgt ? getSeries(tgt, S.loc) : null;
+  var lastObs = ts ? wdate(lastIdx(ts)) : D.data_through;
+  var upto = S.date && S.date < lastObs ? S.date : lastObs;          // what had been observed by the set date
+  var M = models.length, bw = 0.8 / M, ink = css("--ink"), ink2 = css("--ink2"), muted = css("--muted"), surf = css("--surface");
+  var bcol = bg ? color(bg.slot) : muted, cfg = {displayModeBar: false, responsive: true};
+  function off(mi) { return (mi - (M - 1) / 2) * bw; }
+  function mcol(sid, mi) {          // models of one source share its colour; later ones are lighter
+    var same = models.slice(0, mi).filter(function (o) { return SIG[o].slot === SIG[sid].slot; }).length;
+    return rgba(color(SIG[sid].slot), [1, 0.62, 0.38, 0.22][Math.min(same, 3)]);
+  }
+  function baseSeg(xs, ys, name, hov) {
+    var X = [], Y = [];
+    xs.forEach(function (x, k) { if (ys[k] != null) { X.push(x - 0.42, x + 0.42, null); Y.push(ys[k], ys[k], null); } });
+    return {type: "scatter", mode: "lines", x: X, y: Y, line: {color: bcol, width: 2.2, dash: "dot"}, name: name,
+            hovertemplate: hov + "<extra></extra>"};
+  }
+  $("evsub").textContent = locName(S.loc) + " · " + models.map(function (sid) { return SIG[sid].label; }).join(", ") +
+    (bsc ? " vs " + bg.label + " (dotted)" : "");
+
+  // ---- (1) this forecast
+  var ref = fcRef(models[0], S.loc), t1 = [], L1, ann1 = [], top1 = 0, scored = 0, ref1 = [];
+  var refI = ref ? dIdx(ref) : null;
+  L1 = evLayout(HS.map(function (h) { return "h" + h + (ref ? "<br>" + shortDate(wdate(refI + h)) : ""); }), "WIS");
+  $("ev1t").innerHTML = "";
+  $("ev1t").appendChild(document.createTextNode("This forecast "));
+  $("ev1t").appendChild(el("small", {}, ref ? "ref. " + shortDate(ref) + " · data through " + shortDate(wdate(refI - 1)) : "none for the set date"));
+  if (ref) {
+    var bw1 = bsc && bsc[ref] ? bsc[ref][0] : null;
+    models.forEach(function (sid, mi) {
+      var e = data[sid][ref], g = SIG[sid];
+      if (!e) return;
+      var xs = [], ys = [], cd = [];
+      HS.forEach(function (h) {
+        if (e[0][h] == null) return;
+        scored++;
+        xs.push(h + off(mi)); ys.push(e[0][h]);
+        var rel = bw1 && bw1[h] ? e[0][h] / bw1[h] : null;
+        cd.push([fmtW(e[0][h]), e[1][h] != null ? COVTXT[e[1][h]] : "", bw1 && bw1[h] != null ? fmtW(bw1[h]) : "–", fmtRel(rel)]);
+        ref1.push(bw1 && bw1[h] || 0);
+        if (rel != null) ann1.push({x: h + off(mi), y: Math.max(e[0][h], bw1[h]), text: fmtRel(rel)});
+      });
+      t1.push({type: "bar", x: xs, y: ys, width: bw * 0.9, marker: {color: mcol(sid, mi)}, name: g.label, customdata: cd,
+               hovertemplate: g.label + "<br>h%{x:.0f}: WIS %{customdata[0]}<br>observed %{customdata[1]}" +
+                 (bsc ? "<br>" + bg.label + ": %{customdata[2]} · relative %{customdata[3]}" : "") + "<extra></extra>"});
+    });
+    if (bw1) t1.push(baseSeg(HS, HS.map(function (h) { return bw1[h]; }), bg.label, bg.label + ": WIS %{y:.1f}"));
+    // the axis stops at 4x the largest ensemble score (or the median bar); taller bars are cut and labelled with their value
+    var allW = []; t1.forEach(function (t) { if (t.type === "bar") allW = allW.concat(t.y); });
+    var cap1 = 4 * Math.max(Math.max.apply(null, ref1.concat([0])), quant(allW, 0.5) || 0);
+    t1.forEach(function (t) {
+      if (t.type !== "bar") return;
+      t.y = t.y.map(function (v, k) {
+        if (v > cap1) { L1.annotations.push({x: t.x[k], y: cap1, yanchor: "bottom", yshift: 12, showarrow: false, text: "\u25b2 " + fmtW(v), font: {size: 10, color: ink}}); return cap1; }
+        return v;
+      });
+      t.y.forEach(function (v) { top1 = Math.max(top1, v); });
+    });
+    ref1.forEach(function (v) { top1 = Math.max(top1, Math.min(v, cap1)); });
+    ann1.forEach(function (a) { a.y = Math.min(a.y, cap1); });
+    HS.forEach(function (h) {
+      if (wdate(refI + h) > lastObs) L1.annotations.push({x: h, y: 0, yref: "paper", yanchor: "bottom", showarrow: false,
+        text: "not yet<br>observed", font: {size: 10, color: muted}});
+    });
+  }
+  ann1.forEach(function (a) { L1.annotations.push({x: a.x, y: a.y, yanchor: "bottom", yshift: 1, showarrow: false, text: a.text,
+                                                   font: {size: 10, color: ink}}); });
+  if (!scored) { L1.yaxis.range = [0, 1]; L1.yaxis.showticklabels = false; }
+  else L1.yaxis.range = [0, top1 * 1.18];
+  Plotly.react("ev1", t1, L1, cfg);
+  $("ev1c").textContent = !ref ? "No forecast was made with data through the set date." :
+    scored ? "Bars: WIS by horizon, scored on the latest data" + (bsc ? "; dotted: " + bg.label + "; labels: relative WIS." : ".") :
+    "Not scorable yet: none of its target weeks has been observed. Step the date back (←) to score earlier forecasts.";
+
+  // ---- (2) season to date
+  var season = seasonOf(dIdx(upto)), uI = dIdx(upto), t2 = [], L2 = evLayout(HS.map(function (h) { return "h" + h; }), "WIS");
+  var ns = [], cov = {}, n2 = 0, st = [], ref2 = [];
+  function pick(by, h) {           // this season's forecasts whose h-week target was observed by the set date
+    var out = {};
+    Object.keys(by).forEach(function (r) {
+      var ri = dIdx(r), w = by[r][0][h];
+      if (w != null && seasonOf(ri - 1) === season && ri + h <= uI) out[r] = [w, by[r][1][h]];
+    });
+    return out;
+  }
+  models.forEach(function (sid, mi) {            // pass 1: statistics
+    var c = [0, 0, 0], rows = [];
+    HS.forEach(function (h) {
+      var mine = pick(data[sid], h), refs = Object.keys(mine), v = refs.map(function (r) { return mine[r][0]; });
+      refs.forEach(function (r) { if (mine[r][1] != null) c[mine[r][1]]++; });
+      if (mi === 0) ns.push(v.length);
+      if (!v.length) return;
+      n2 += v.length;
+      var o = {h: h, x: h + off(mi), v: v, md: quant(v, 0.5), q1: quant(v, 0.25), q3: quant(v, 0.75), lo: quant(v, 0.025), hi: quant(v, 0.975),
+               rel: null, bm: null};
+      if (bsc) {
+        var bb = pick(bsc, h), sm = 0, sb = 0, bv = [];
+        refs.forEach(function (r) { if (bb[r]) { sm += mine[r][0]; sb += bb[r][0]; bv.push(bb[r][0]); } });
+        o.rel = sb ? sm / sb : null; o.bm = quant(bv, 0.5);
+        if (mi === 0 && o.bm != null) { (cov.bx = cov.bx || []).push(h); (cov.by = cov.by || []).push(o.bm); }
+        if (mi === 0) Object.keys(bb).forEach(function (r) { if (mine[r] && bb[r][1] != null) { cov.b = cov.b || [0, 0, 0]; cov.b[bb[r][1]]++; } });
+      }
+      ref2.push(o.md, o.q3, o.bm || 0);
+      rows.push(o);
+    });
+    if (mi === 0) cov.m = c;
+    st.push(rows);
+  });
+  // one wild forecast can dwarf the rest: the axis stops at 2.5x the largest median / upper quartile, and values above it
+  // are pinned to the top as triangles (their value in the hover)
+  var cap2 = 2.5 * Math.max.apply(null, ref2.concat([1e-9])), top2 = 0, clip2 = false;
+  models.forEach(function (sid, mi) {            // pass 2: traces
+    var g = SIG[sid], bx = [], by = [], cd = [], wx = [], wy = [], ix = [], iy = [], dx = [], dy = [], ox = [], oy = [], ot = [];
+    st[mi].forEach(function (o) {
+      var x = o.x, dots = o.v.length < 8;
+      bx.push(x); by.push(Math.min(o.md, cap2));
+      cd.push([fmtW(o.md), fmtW(o.q1) + "\u2013" + fmtW(o.q3), fmtW(o.lo) + "\u2013" + fmtW(o.hi), o.v.length, o.bm != null ? fmtW(o.bm) : "\u2013", fmtRel(o.rel)]);
+      if (dots) o.v.forEach(function (w, k) {
+        var jx = x + ((k % 5) - 2) * bw * 0.12;
+        if (w > cap2) { ox.push(jx); oy.push(cap2); ot.push(fmtW(w)); } else { dx.push(jx); dy.push(w); }
+      });
+      else {
+        wx.push(x, x, null); wy.push(o.lo, Math.min(o.hi, cap2), null); ix.push(x, x, null); iy.push(o.q1, Math.min(o.q3, cap2), null);
+        if (o.hi > cap2) { ox.push(x); oy.push(cap2); ot.push("95% to " + fmtW(o.hi)); }
+      }
+      var tp = Math.min(cap2, Math.max(dots ? Math.max.apply(null, o.v) : o.hi, o.bm || 0));
+      if (tp >= cap2) clip2 = true;
+      top2 = Math.max(top2, tp);
+      L2.annotations.push({x: x, y: tp, yanchor: "bottom", yshift: tp >= cap2 ? 7 : 1, showarrow: false, text: fmtRel(o.rel),
+                           font: {size: 10, color: ink}});
+    });
+    t2.push({type: "bar", x: bx, y: by, width: bw * 0.9, marker: {color: mcol(sid, mi)}, name: g.label, customdata: cd,
+             hovertemplate: g.label + "<br>h%{x:.0f}: median WIS %{customdata[0]} (n = %{customdata[3]})<br>middle 50%: %{customdata[1]}" +
+               "<br>middle 95%: %{customdata[2]}" + (bsc ? "<br>" + bg.label + " median %{customdata[4]} \u00b7 relative %{customdata[5]}" : "") +
+               "<extra></extra>"});
+    if (wx.length) {
+      t2.push({type: "scatter", mode: "lines", x: wx, y: wy, line: {color: ink2, width: 1.2}, hoverinfo: "skip"});
+      t2.push({type: "scatter", mode: "lines", x: ix, y: iy, line: {color: ink2, width: 5}, hoverinfo: "skip"});
+    }
+    if (dx.length) t2.push({type: "scatter", mode: "markers", x: dx, y: dy, hovertemplate: g.label + ": WIS %{y:.1f}<extra></extra>",
+                            marker: {size: 6, color: ink, line: {color: surf, width: 1}}});
+    if (ox.length) t2.push({type: "scatter", mode: "markers", x: ox, y: oy, text: ot, cliponaxis: false,
+                            hovertemplate: g.label + ": WIS %{text} (above the axis)<extra></extra>",
+                            marker: {size: 8, symbol: "triangle-up", color: ink, line: {color: surf, width: 1}}});
+  });
+  if (cov.bx) t2.push(baseSeg(cov.bx, cov.by, bg.label, bg.label + ": median WIS %{y:.1f}"));
+  if (!n2) { L2.yaxis.range = [0, 1]; L2.yaxis.showticklabels = false;
+    L2.annotations.push({x: 1.5, y: 0.5, yref: "paper", showarrow: false, text: "no forecast of " + slabel(season) + " scored yet", font: {size: 11, color: muted}}); }
+  else L2.yaxis.range = [0, top2 * (clip2 ? 1.22 : 1.15)];
+  Plotly.react("ev2", t2, L2, cfg);
+  $("ev2t").innerHTML = "";
+  $("ev2t").appendChild(document.createTextNode("Season to date "));
+  $("ev2t").appendChild(el("small", {}, slabel(season) + " · targets observed by " + shortDate(upto)));
+  function pct(c) { var t = c[0] + c[1] + c[2]; return t ? Math.round(100 * (c[1] + c[2]) / t) + "% / " + Math.round(100 * c[2] / t) + "%" : "–"; }
+  $("ev2c").textContent = !n2 ? "" : "Bar = median WIS; whiskers = middle 50% (thick) and 95% (thin) of the forecasts, or each forecast as a dot when fewer than 8. " +
+    "n = " + ns.join(", ") + " (h0–h3). Observed inside 95% / 50% intervals: " + pct(cov.m) +
+    (cov.b ? " (" + bg.label + " " + pct(cov.b) + ")" : "") + "." + (clip2 ? " \u25b2 = above the axis (hover for the value)." : "");
 }
 
 // ---------------------------------------------------------------- readout: a fixed legend that shows the values at the guideline
@@ -1003,12 +1301,13 @@ function buildReadout(rows, overlay) {
     if (overlay && r.group && r.group !== grp) { col.appendChild(el("div", {"class": "ro-grp"}, r.group)); grp = r.group; }
     if (r.sub) col.appendChild(el("div", {"class": "ro-grp"}, r.sub));
     var row = el("div", {"class": "ro-row" + (r.past ? " past" : ""), title: r.title});
-    var sw = dashSvg(r.slot, r.dash);
+    var sw = r.band ? el("span", {"class": "sw band"}) : dashSvg(r.slot, r.dash);
+    if (r.band) sw.style.background = rgba(color(r.slot), 0.35);
     if (r.past) sw.style.opacity = Math.min(1, r.opacity + 0.25);
     row.appendChild(sw); row.appendChild(el("span", {"class": "nm"}, r.name));
     var v = el("span", {"class": "v"}, "–");
     row.appendChild(v); col.appendChild(row); RO.cells.push(v);
-    if (r.fc) return;                   // forecasts do not move "latest" or the weeks the pin steps through
+    if (r.fc || r.aux) return;          // forecasts and revision rows do not move "latest" or the weeks the date steps through
     var lx = r.xs[r.xs.length - 1];
     if (!r.past && lx && (!RO.latest || lx > RO.latest)) RO.latest = lx;
     r.xs.forEach(function (x) { if (!seen[x]) { seen[x] = 1; RO.allX.push(x); } });
@@ -1027,27 +1326,32 @@ function placeReadout() {           // the plot area, for the guideline and poin
   var xa = fl.xaxis, sz = fl._size, gd = $("guide");
   RO.plot = {l: xa._offset, w: xa._length, t: sz.t, h: sz.h};
   gd.style.top = sz.t + "px"; gd.style.height = sz.h + "px";
+  var sg = $("setguide"); sg.style.top = sz.t + "px"; sg.style.height = sz.h + "px";
   showReadout();
 }
 function showReadout() {
-  var pinned = !!S.date, mode = pinned ? "pinned" : (RO.hoverX ? "hover" : "latest");
-  var x = pinned ? toX(S.date) : (RO.hoverX || RO.latest);
+  // the set date: S.date if the user set one, else the latest week with data (dates are real; x is where it is drawn)
+  var isSet = !!S.date, setX = isSet ? toX(S.date) : RO.latest;
+  var mode = isSet ? "set" : (RO.hoverX ? "hover" : "latest");
+  var x = mode === "hover" ? RO.hoverX : setX;
   var when = $("rowhen"), ro = $("readout"), anyFc = RO.rows.some(function (r) { return r.fc; });
-  ro.classList.toggle("paused", pinned);
-  $("ropause").textContent = pinned ? "unpin" : "pin date";
-  $("ropause").setAttribute("aria-pressed", pinned ? "true" : "false");
-  $("rohint").textContent = pinned
-    ? "Space unpins · Shift+← → steps a week" + (anyFc ? " · forecasts shown are the ones made with data through this week" : "")
-    : "Hover the chart to read values · space pins the date" + (anyFc ? " (forecasts follow the pinned date)" : "");
+  ro.classList.toggle("paused", isSet);
+  $("ropause").textContent = isSet ? "back to latest" : "set date";
+  $("ropause").setAttribute("aria-pressed", isSet ? "true" : "false");
+  $("rohint").textContent = isSet
+    ? "\u2190 \u2192 step the date \u00b7 space at the mouse moves it, or back to latest" + (anyFc ? " \u00b7 forecasts are the ones made with data through this week" : "")
+    : "Hover to read values \u00b7 space sets the date at the mouse \u00b7 \u2190 \u2192 step the date \u00b7 Shift+\u2190 \u2192 change state";
   if (!x) { when.textContent = "No data in view"; } else {
-    var d = RO.overlay ? "MMWR week " + mmwrWeek(x) + " (" + (pinned ? longDate(S.date) : "≈ " + shortDate(x)) + ")" : "week ending " + longDate(x);
-    when.textContent = (mode === "latest" ? "Latest · " : mode === "pinned" ? "Pinned · " : "") + d;
+    var real = mode === "hover" ? null : (isSet ? S.date : fromX(x));
+    var d = RO.overlay ? "MMWR week " + mmwrWeek(x) + " (" + (real ? longDate(real) : "\u2248 " + shortDate(x)) + ")" : "week ending " + longDate(x);
+    when.textContent = (mode === "latest" ? "Latest \u00b7 " : mode === "set" ? "Set date \u00b7 " : "") + d;
   }
   RO.rows.forEach(function (r, k) {
     var c = RO.cells[k], hit = x ? r.vals[x] : null, stale = null;
-    if (!hit && mode === "latest" && !RO.overlay && !r.fc && r.xs.length) { stale = r.xs[r.xs.length - 1]; hit = r.vals[stale]; }
+    if (!hit && mode === "latest" && !RO.overlay && !r.fc && !r.aux && r.xs.length) { stale = r.xs[r.xs.length - 1]; hit = r.vals[stale]; }
     c.textContent = "";
     if (!hit) { c.textContent = "–"; return; }
+    if (r.band) { c.textContent = fmt(hit[1], r.unit) + "\u2013" + fmt(hit[2], r.unit); return; }
     if (r.fc95) {                      // 95% interval, flagged when it runs above the chart
       c.textContent = fmt(hit[2], r.unit) + "\u2013" + fmt(hit[3], r.unit);
       var top = (RO.ytop || {})[r.yaxis];
@@ -1065,21 +1369,31 @@ function showReadout() {
     } else c.textContent = fmt(hit[1], r.unit);
     if (stale) c.appendChild(el("small", {title: "last reported week"}, shortDate(stale)));
   });
-  // guideline
-  var g = $("guide"), fl = $("chart")._fullLayout, P = RO.plot;
-  if (mode === "latest" || !x || !P || !fl || !fl.xaxis) { g.style.display = "none"; return; }
-  var px = fl.xaxis.l2p(fl.xaxis.d2l(x));
-  if (!(px >= 0 && px <= P.w)) { g.style.display = "none"; return; }
-  g.style.left = (P.l + px) + "px"; g.style.display = "block";
-  g.classList.toggle("paused", pinned);
+  // lines: blue = the set date (labelled), grey dashed = the mouse
+  var fl = $("chart")._fullLayout, P = RO.plot, ok = P && fl && fl.xaxis;
+  function px(v) { var p = ok && v ? fl.xaxis.l2p(fl.xaxis.d2l(v)) : NaN; return p >= 0 && p <= P.w ? p : null; }
+  var sg = $("setguide"), lab = $("setlab"), sp = px(setX);
+  if (sp == null) sg.style.display = "none";
+  else {
+    sg.style.left = (P.l + sp) + "px"; sg.style.display = "block"; sg.classList.toggle("auto", !isSet);
+    lab.textContent = (isSet ? "" : "latest \u00b7 ") + longDate(isSet ? S.date : fromX(setX));
+    lab.classList.toggle("l", sp < 70); lab.classList.toggle("r", sp > P.w - 70);
+  }
+  var g = $("guide"), hp = px(RO.hoverX);
+  if (hp == null || RO.hoverX === setX) g.style.display = "none";
+  else { g.style.left = (P.l + hp) + "px"; g.style.display = "block"; }
 }
-function togglePause() {            // pin / unpin the date; forecasts are redrawn for the pinned week
-  if (S.date) { RO.hoverX = RO.inside ? toX(S.date) : null; S.date = null; }
-  else { var x = RO.hoverX || RO.latest; if (!x) return; S.date = fromX(x); }
+function togglePause() {            // space: set the date at the mouse; again (or no mouse) goes back to latest
+  var at = RO.hoverX ? fromX(RO.hoverX) : null;
+  if (at && at !== S.date) S.date = at;
+  else if (S.date) S.date = null;
+  else if (RO.latest) S.date = fromX(RO.latest);
+  else return;
   render();
 }
-function nudge(d) {                 // pinned: move to the previous / next week that has data
-  var a = RO.allX, cur = toX(S.date), k = a.indexOf(cur);
+function nudge(d) {                 // \u2190 \u2192: move the set date to the previous / next week that has data
+  var a = RO.allX, cur = S.date ? toX(S.date) : RO.latest, k = a.indexOf(cur);
+  if (!cur || !a.length) return;
   if (k < 0) { k = 0; while (k < a.length && a[k] < cur) k++; k = d > 0 ? k : k - 1; }   // between weeks
   else k += d;
   k = Math.max(0, Math.min(a.length - 1, k));
@@ -1087,13 +1401,13 @@ function nudge(d) {                 // pinned: move to the previous / next week 
 }
 function onPointer(e) {
   RO.inside = true;
-  if (S.date || $("readout").contains(e.target) || !RO.plot) return;
+  if ($("readout").contains(e.target) || !RO.plot) return;
   var fl = $("chart")._fullLayout;
   if (!fl || !fl.xaxis) return;
   var r = $("chart").getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, P = RO.plot, x = null;
   if (px >= P.l && px <= P.l + P.w && py >= P.t && py <= P.t + P.h)
     x = wdate(Math.round((fl.xaxis.p2l(px - P.l) - T0) / WEEK));          // nearest week-ending Saturday
-  if (x !== RO.hoverX) { RO.hoverX = x; showReadout(); }
+  if (x !== RO.hoverX) { RO.hoverX = x; showReadout(); }   // with a set date, only the grey line moves
 }
 
 // ---------------------------------------------------------------- table
@@ -1199,15 +1513,23 @@ $("prev").onclick = function () { step(-1); };
 $("next").onclick = function () { step(1); };
 $("theme").onclick = themeToggle;
 $("csv").onclick = downloadCsv;
-$("reset").onclick = function () { S.sel = DEFAULTS.slice(); S.seasons = [CURY]; S.axis = "unit"; S.view = "timeline"; S.map = "change"; S.date = null; render(); };
+$("reset").onclick = function () {              // as on a first visit (the theme choice is kept)
+  S.loc = "US"; S.sel = DEFAULTS.slice(); S.seasons = [CURY]; S.axis = "unit"; S.view = "timeline"; S.map = "change"; S.date = null;
+  RO.hoverX = null; RO.rev = (RO.rev || 0) + 1; RO.folded = false;
+  try { localStorage.removeItem(STORE); localStorage.removeItem(STORE + "-readout"); } catch (e) {}
+  render();
+  window.scrollTo(0, 0);
+};
 $("q").onkeydown = function (e) { if (e.key === "Enter") { setLoc(this.value); this.select(); } };
 $("q").onchange = function () { setLoc(this.value); };
 document.addEventListener("keydown", function (e) {
   var t = e.target.tagName;
   if (t === "INPUT" || t === "SELECT" || t === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (e.shiftKey && S.date && (e.key === "ArrowRight" || e.key === "ArrowLeft")) { nudge(e.key === "ArrowRight" ? 1 : -1); e.preventDefault(); }
-  else if (e.key === "ArrowRight") { step(1); e.preventDefault(); }
-  else if (e.key === "ArrowLeft") { step(-1); e.preventDefault(); }
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+    var dir = e.key === "ArrowRight" ? 1 : -1;
+    if (e.shiftKey) step(dir); else nudge(dir);           // Shift: location; plain: the set date
+    e.preventDefault();
+  }
   else if (e.key === "/") { e.preventDefault(); $("q").focus(); $("q").select(); }
 });
 window.addEventListener("hashchange", function () { apply(readHash()); render(); });
@@ -1216,15 +1538,15 @@ cw.addEventListener("pointermove", onPointer);
 cw.addEventListener("pointerdown", onPointer);
 cw.addEventListener("pointerleave", function () {
   RO.inside = false;
-  if (!S.date && RO.hoverX) { RO.hoverX = null; showReadout(); }
+  if (RO.hoverX) { RO.hoverX = null; showReadout(); }
 });
-$("ropause").onclick = togglePause;
+$("ropause").onclick = function () { S.date = S.date ? null : (RO.latest ? fromX(RO.latest) : null); render(); };
 $("rofold").onclick = function () {
   RO.folded = !RO.folded;
   try { localStorage.setItem(STORE + "-readout", RO.folded ? "folded" : "open"); } catch (e) {}
   buildReadout(RO.rows, RO.overlay);
 };
-// space pauses / resumes while the pointer is over the chart (or while paused); captured before buttons see it
+// space sets the date at the mouse (or goes back to latest) while the pointer is over the chart or a date is set; captured before buttons see it
 document.addEventListener("keydown", function (e) {
   if (e.key !== " " || e.metaKey || e.ctrlKey || e.altKey) return;
   var t = e.target.tagName;

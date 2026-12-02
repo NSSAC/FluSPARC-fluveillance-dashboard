@@ -5,8 +5,14 @@ CDC FluSight forecast hub publishes them as forecast targets.
 Remote : github.com/cdcepi/FluSight-forecast-hub, folder target-data/ (updated Wednesdays)
 Files  : target-hospital-admissions.csv  (date, location, location_name, value, weekly_rate)
          target-ed-visits-prop.csv       (date, location_name, value = proportion, location)
-         time-series.csv                 (all as_of vintages, ~100 MB; only with --with-vintages)
+         time-series.csv                 every as_of vintage (~100 MB; stored gzipped, ~14 MB)
 Version: the latest commit touching target-data/ (its SHA is stored in _meta.json).
+
+Vintages: time-series.csv holds every weekly release since 2023-09, so only the newest copy is
+kept: when a new one is stored, older snapshots' time-series.csv.gz are deleted (their _meta.json
+records it under "pruned"). Harmonize turns the "wk inc flu hosp" rows into
+data/harmonized/vintages.* (what was reported for each week, as of each release). Skip the
+download with --no-vintages (config.json: flusight.with_vintages = false).
 
     python pull/pull_flusight.py --check          # is GitHub ahead of us?
     python pull/pull_flusight.py                  # pull if new
@@ -14,6 +20,8 @@ Version: the latest commit touching target-data/ (its SHA is stored in _meta.jso
 """
 from __future__ import annotations
 
+import gzip
+import json
 import shutil
 import subprocess
 import sys
@@ -22,7 +30,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pandas as pd  # noqa: E402
 
-from fludash.common import Remote, Signal, Source, download, http_json, to_location  # noqa: E402
+from fludash.common import Remote, Signal, Source, download, http_json, log, to_location  # noqa: E402
 
 REPO = "cdcepi/FluSight-forecast-hub"
 FILES = ["target-hospital-admissions.csv", "target-ed-visits-prop.csv"]
@@ -49,8 +57,8 @@ class FluSight(Source):
         ap.add_argument("--from-clone", metavar="PATH",
                         help="copy target-data from a local git clone instead of GitHub "
                              "(config.json: flusight.from_clone)")
-        ap.add_argument("--with-vintages", action="store_true", default=None,
-                        help=f"also store {VINTAGES} (every as_of vintage, ~100 MB)")
+        ap.add_argument("--no-vintages", dest="with_vintages", action="store_false", default=None,
+                        help=f"skip {VINTAGES} (every as_of vintage, ~100 MB download)")
 
     def _clone(self):
         c = self.opt("from_clone")
@@ -69,7 +77,7 @@ class FluSight(Source):
                       detail=f"GitHub {REPO}@{c['sha'][:8]}: {c['commit']['message'][:60]}")
 
     def fetch(self, snap_dir: Path, remote: Remote) -> dict:
-        files = FILES + ([VINTAGES] if self.opt("with_vintages", False) else [])
+        files = FILES + ([VINTAGES] if self.opt("with_vintages", True) else [])
         clone = self._clone()
         for f in files:
             if clone:
@@ -77,7 +85,22 @@ class FluSight(Source):
             else:
                 download(f"https://raw.githubusercontent.com/{REPO}/{remote.version}/target-data/{f}",
                          snap_dir / f)
+        if VINTAGES in files:
+            store_vintages(snap_dir / VINTAGES, self.snapshots(), snap_dir.name.replace(".partial-", ""))
         return {"origin": str(clone) if clone else f"github:{REPO}", "commit": remote.version}
+
+    def vintages(self, snapshots):
+        """Every release of the admissions target: [signal, as_of, date, location, value]."""
+        f = next((s.path / (VINTAGES + ".gz") for s in reversed(snapshots)
+                  if (s.path / (VINTAGES + ".gz")).exists()), None)
+        if f is None:
+            return None
+        v = pd.read_csv(f, dtype={"location": str},
+                        usecols=["as_of", "target", "target_end_date", "location", "observation"])
+        v = v[v["target"] == "wk inc flu hosp"]
+        return pd.DataFrame({"signal": "nhsn_flu_admissions", "as_of": pd.to_datetime(v["as_of"]),
+                             "date": pd.to_datetime(v["target_end_date"]),
+                             "location": to_location(v["location"]), "value": v["observation"]})
 
     def harmonize(self, snapshots):
         snap = snapshots[-1]          # the hub file already holds the latest value for every week
@@ -97,6 +120,23 @@ class FluSight(Source):
         df = pd.concat(out, ignore_index=True)
         df["snapshot"] = snap.name
         return df
+
+
+def store_vintages(csv: Path, older, name: str) -> None:
+    """gzip time-series.csv in place, then delete the copies in older snapshots (each release
+    contains all earlier ones)."""
+    with open(csv, "rb") as src, gzip.open(str(csv) + ".gz", "wb", compresslevel=6) as dst:
+        shutil.copyfileobj(src, dst, 1 << 20)
+    csv.unlink()
+    for s in older:
+        old = s.path / (VINTAGES + ".gz")
+        if old.exists():
+            old.unlink()
+            meta = s.path / "_meta.json"
+            m = json.loads(meta.read_text())
+            m.setdefault("pruned", {})[VINTAGES + ".gz"] = f"superseded by snapshot {name}"
+            meta.write_text(json.dumps(m, indent=2))
+            log(f"[flusight] removed {s.name}/{VINTAGES}.gz (superseded)")
 
 
 SOURCE = FluSight

@@ -188,6 +188,7 @@ class Source:
                             # returns signal, reference_date, target_end_date, horizon, location,
                             # quantile, value, snapshot -> data/harmonized/forecasts.*)
     target = None           # forecasts: the observed "<source>.<signal>" they predict
+    baseline = None         # forecasts: the signal key other forecasts are scored against (FluSight ensemble)
     signals: list[Signal] = []
     args = None             # argparse namespace when run as a script; None inside the pipeline
 
@@ -211,6 +212,11 @@ class Source:
         """Return columns [date, location, signal, value, snapshot]; date = week-ending Saturday,
         location = FluSight code, signal = Signal.key. `snapshots` are oldest -> newest."""
         raise NotImplementedError
+
+    def vintages(self, snapshots: list[Snapshot]) -> pd.DataFrame | None:
+        """Optional: every published version of a signal, columns [signal, as_of, date, location,
+        value] (as_of = release date). Written to data/harmonized/vintages.*; None = not offered."""
+        return None
 
     # -- snapshots ------------------------------------------------------------------------
     @property
@@ -295,7 +301,7 @@ class Source:
         return {"key": self.key, "label": self.label, "description": self.description,
                 "homepage": self.homepage, "cadence": self.cadence, "restricted": bool(self.restricted),
                 "restricted_reason": self.restricted_reason if self.restricted else None,
-                "kind": self.kind, "target": self.target,
+                "kind": self.kind, "target": self.target, "baseline": self.baseline,
                 "signals": [vars(s) for s in self.signals]}
 
     # -- CLI shared by every pull script ------------------------------------------------------

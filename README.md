@@ -10,7 +10,7 @@ python pipeline.py run        # pull what is new -> harmonize -> rebuild the das
 ```
 
 Open **`dashboard/index.html`** in a browser. It is self-contained (no network needed); in
-JupyterLab, click *Trust HTML*. Pick a state on the hex map, with the search box, or with the ← → keys.
+JupyterLab, click *Trust HTML*. Pick a state on the hex map, with the search box, or with **Shift+← →**.
 Click a source name to add or remove it, and the smaller chips under it for individual signals. The
 selection, seasons, view, and axis mode stay the same as you move between states, and the URL
 (`#loc=VA&s=...&r=2023,2025,2026`) can be bookmarked or sent to a colleague.
@@ -21,18 +21,36 @@ selection, seasons, view, and axis mode stay the same as you move between states
   break marked ⫽.
 * **Overlay seasons:** the selected seasons are drawn over each other, aligned by MMWR week. The latest
   selected season is the bold line; earlier ones are fainter the older they are and labeled at their peak.
-* **Values panel:** the strip below the chart is the legend and the readout, with one column per source (it
-  always sits under the chart, never over it). A
-  guideline follows the mouse over the chart and the panel shows every series' value for that week; off the
-  chart it shows the latest week. Press **space** (or *pause*) to freeze the guideline, then scroll the
-  panel or move the mouse freely; **Shift+← →** moves the frozen guideline a week; space again resumes.
-  *−* folds the panel to one line.
-* **Pin a date / forecasts:** press **space** (or *pin date*) to pin the week under the guideline; the URL
-  keeps it (`&d=2025-12-13`). With *FluX forecasts* on, the chart shows the forecast **made with data through
-  the pinned week** (reference date = that week + 7 days): median line, 50% band, 95% band, on the NHSN
-  admissions axis. Unpinned, it shows the latest forecast. **Shift+← →** steps the pinned week, so you can
-  replay past forecasts against what happened. If the 95% band goes above twice the highest observed value
-  in view, the axis stops there and the panel gives the full range ("▲ off chart").
+* **Keys:** **← →** step the date (below), **Shift+← →** step through the states, **/** jumps to the
+  search box. **Reset** (top bar) goes back to the first-visit view: US, default signals, latest season and
+  date, unzoomed.
+* **The date:** the blue line on the chart is the *set date*, labelled at the top. By default it is the
+  latest week with data ("latest · …"). Press **space** with the mouse over the chart to set it to the week
+  under the mouse, or step it with **← →**; *back to latest* (or space again) returns to the default. The URL
+  keeps a set date (`&d=2025-12-13`).
+* **Values panel:** the strip below the chart is the legend and the readout, with one column per source.
+  Hovering the chart shows a grey line and, while the date is the default, that week's values. Once a date is
+  set, the panel stays on it, so you can scroll it or move the mouse freely. *−* folds it to one line.
+* **Forecasts:** with *FluX forecasts* on, the chart shows the forecast **made with data through the set
+  date** (reference date = that week + 7 days): median line, 50% band, 95% band, on the NHSN admissions axis.
+  By default that is the latest forecast. Step the date with **← →** to replay past forecasts against what
+  happened. If the 95% band goes above twice the highest observed value in view, the axis stops there and
+  the panel gives the full range ("▲ off chart"). *FluSight forecasts → FluSight ensemble* draws CDC's
+  ensemble the same way, with a dotted median and lighter bands.
+* **Revisions:** NHSN admissions are revised for weeks after they are first published. A light band around
+  the NHSN line shows the range of values published for each week across the weekly FluSight releases
+  (archived since Sep 2023). With a date set, a **thick line** shows the data *as published then* (the
+  release with data through the set week, i.e. what forecasts made then saw), and the latest revised line
+  is drawn thin. The panel adds "as published" and "published range" rows.
+* **Forecast scores:** with a forecast on, two small charts under the panel score it with the **weighted
+  interval score (WIS)** against the latest revised data, with the FluSight ensemble as the dotted baseline
+  and labels giving **relative WIS** (model ÷ ensemble, below 1× = better). *This forecast* scores the
+  forecast on the chart at horizons h0-h3; at the latest date nothing is observed yet, so step the date back.
+  *Season to date* summarizes every forecast of that season whose target week was observed by the set date:
+  bar = median WIS, whiskers = middle 50% and 95% (single forecasts as dots when there are fewer than 8),
+  with interval coverage underneath. A footnote on the page explains WIS for non-specialists. One very bad
+  forecast would flatten these charts, so the axes stop at a multiple of the typical score and anything above
+  is pinned to the top (▲, value on hover).
 * **Hex map colors** follow the most recently selected signal: either its change in the latest week
   (blue falling, grey within ±10%, red rising) or the latest week as a % of last season's peak. Hover a
   hex for the numbers. Dashed hexes have no data, or a last report more than two weeks older than the
@@ -51,6 +69,7 @@ CDC's week-40 convention.
 | `ilinet` | **ILINet** | % ILI (states unweighted; US also weighted wILI) | Delphi Epidata V5 `fluview_ilinet` | Fri |
 | `flusurv` | **FluSurv-NET** | lab-confirmed flu hospitalization rate /100k (all ages; US also 65+, 0-4) | data.cdc.gov `kvib-3txy` (RESP-NET) | Fri |
 | `flux` | **FluX forecasts** | UVA FluX ensemble quantile forecasts of NHSN weekly flu admissions (mean ensemble by default), horizons -1 to +3 weeks | private GitHub `NSSAC/FluX-forecasting` `output/<model>/format_quant/` (SSH key needed) | Wed |
+| `flusight_models` | **FluSight forecasts** | CDC FluSight ensemble quantile forecasts of NHSN weekly flu admissions (horizons 0 to +3), the baseline for forecast scores; optionally the FluSight baseline model | GitHub `cdcepi/FluSight-forecast-hub` `model-output/FluSight-ensemble/` | Wed |
 | `kinsa` | **Kinsa** (licensed) | % ill for cough/cold/flu (the composite), fever, sore throat, cough, nasal; weekly mean of daily values | Kinsa Insights API | daily |
 
 Caveats you will see in the charts:
@@ -93,10 +112,15 @@ python pull/pull_<source>.py --help  # source-specific options
 Source-specific options:
 
 * `pull_flusight.py --from-clone PATH` copies `target-data/` from a local git clone instead of
-  GitHub. `--with-vintages` also keeps `time-series.csv` (every as-of vintage, ~100 MB). The
+  GitHub. It also downloads `time-series.csv` (every weekly release of the targets since 2023-09, ~100 MB,
+  stored gzipped at ~14 MB) for the revision band; since each copy contains all earlier releases, older
+  snapshots' copies are deleted (noted in their `_meta.json`). `--no-vintages` skips it. The
   pipeline refuses to store a clone that is *older* than what we already have. On 2026-11-17 the
   team clone at `/project/biocomplexity/aniadiga/forecast/gits/FluSight-forecast-hub` had
   `target-data` from 2026-11-04, while GitHub had 2026-11-12. That is why GitHub is the default.
+* `pull_flusight_models.py --models FluSight-ensemble,FluSight-baseline` picks hub models (default: the
+  ensemble). It uses the GitHub API (2-3 calls per run, unauthenticated limit 60/hour; set `GITHUB_TOKEN`
+  to raise it) and stores only new or changed forecast files.
 * `pull_nssp.py --with-counties` also keeps the county/HSA table.
 * `pull_kinsa.py --start YYYYMMDD`, `--overlap DAYS` (default 28 days re-requested to catch revisions),
   and `--link-store PATH` (see Kinsa below).
@@ -113,6 +137,9 @@ data/raw/<source>/<snapshot>/...      every downloaded release, never edited
 data/raw/<source>/<snapshot>/_meta.json   URL/dataset, remote version + update time, sha256 per file
 data/raw/kinsa/_store/                symlinks to the team's existing Kinsa history
 data/harmonized/surveillance_weekly.csv / .parquet
+data/harmonized/forecasts.csv / .parquet          quantile forecasts (FluX, FluSight ensemble)
+data/harmonized/forecast_scores.csv / .parquet    WIS, absolute error, coverage per forecast and horizon
+data/harmonized/vintages.parquet      every published release of NHSN admissions (FluSight time-series)
 data/harmonized/signals.csv           signal catalog (label, unit, description)
 data/harmonized/manifest.json         which snapshot each source came from, weeks covered
 dashboard/index.html                  full dashboard (contains Kinsa: team only)
@@ -131,7 +158,25 @@ location × quantile (`source, signal, reference_date, target_end_date, horizon,
 value, snapshot`). FluX: `signal` is the model (`mean_ensemble`, ...); pick more models with
 `config.json` `{"flux": {"models": ["mean-ensemble", "median-ensemble"]}}` or
 `pull/pull_flux.py --models ...`. The FluX pull keeps a small clone in `data/raw/flux/_repo` and stores only
-new or changed forecast files (gzipped) in each snapshot.
+new or changed forecast files (gzipped) in each snapshot. The FluSight ensemble is `source=flusight_models,
+signal=ensemble`.
+
+### Forecast scores (`forecast_scores`)
+
+Built by `harmonize` (`fludash/scores.py`): every forecast at horizons 0-3 whose target week has been
+observed, scored against the **latest** NHSN admissions (`flusight.nhsn_flu_admissions`). Columns `source,
+signal, reference_date, horizon, target_end_date, location, abbr, observed, median, wis, ae, cov50, cov95,
+n_quantiles`. WIS follows the FluSight hub definition: the sum of the quantile (pinball) losses over all
+23 quantiles divided by K + ½ (K = 11 intervals), the same as the interval form
+[½|y−m| + Σ (α/2)·IS_α] / (K + ½). Relative WIS on the page = the model's summed WIS ÷ the FluSight
+ensemble's over the same forecasts.
+
+### Revisions (`vintages`)
+
+`data/harmonized/vintages.parquet`: `source, signal, as_of, date, location, abbr, value`, one row per
+release × week × location, from the FluSight hub's `time-series.csv` (target `wk inc flu hosp`). The
+dashboard keeps, for each location, the lowest and highest value ever published for each week, and the last
+20 weeks of each release (later revisions are small: the 90th percentile change after 16 weeks is ~1%).
 
 ### Harmonized table (`surveillance_weekly`)
 
