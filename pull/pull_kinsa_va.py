@@ -1,22 +1,29 @@
 #!/usr/bin/env python3
 """Kinsa for the Virginia dashboard (--va-only). LICENSED DATA -- see README; private build only.
 
-Same API, credentials and weekly averaging as pull_kinsa.py, but it requests Virginia only, so a VA
-update takes seconds instead of the national 50-region pull. History comes from the team's Kinsa store
-(data/raw/kinsa/_store, linked with `pull_kinsa.py --link-store`) when it is there.
+Same API, credentials, cache and weekly averaging as pull_kinsa.py, but Virginia only:
 
-Today Kinsa gives us Virginia as a whole (region_type "state"), which the dashboard shows on the VA
-location. Districts and regions need a sub-state Kinsa geography. To see what the API offers, run
-(needs Kinsa credentials):
+  Virginia   region_type "state", all five symptom signals; history back to 2017 from the team's
+             Kinsa store (data/raw/kinsa/_store, read only) -> the VA location.
+  districts  region_type "county" (all 133 Virginia counties and cities, FIPS 51xxx), cough/cold/flu
+  regions    by default (config.json {"kinsa_va": {"county_signals": ["COUGH_COLD_FLU", "FEVER"]}} for
+             more). Each county's daily values -> weekly mean over complete Sun-Sat weeks -> the
+             population-weighted mean of the counties in each health district and region
+             (fludash/assets/va/localities.csv, 2024 populations).
 
-    python pull/pull_kinsa_va.py --probe
+Kinsa gives 17 small localities (mostly independent cities, 3.5% of Virginians) their media
+market's (DMA) value instead of their own; they are averaged in like the rest. The county-based
+Virginia average runs ~5% below Kinsa's own statewide series (correlation 0.97), which is why the VA
+location keeps the statewide series.
 
-It tries a list of region types (county, msa, dma, zip3, ...) for Virginia and prints which ones
-return data and their region ids. Mapping is ready for counties (FIPS -> health district ->
-region via fludash/assets/va/localities.csv, population-weighted); see docs/VIRGINIA.md.
+Every request goes through the shared cache (data/raw/kinsa/_cache): after the national pull, the
+state data needs no request; the county data needs one request per new Kinsa day (all US counties,
+<= 31 days). County history starts 365 days before Kinsa's latest day on the first pull
+(config.json {"kinsa_va": {"county_start": "20250701"}} to go further back).
 
     python pull/pull_kinsa_va.py --check
     python pull/pull_kinsa_va.py
+    python pull/pull_kinsa_va.py --probe     # which other region types the API serves
 """
 from __future__ import annotations
 
@@ -26,8 +33,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pandas as pd  # noqa: E402
 
-from fludash.common import RAW, log  # noqa: E402
-from pull.pull_kinsa import SIGNAL_TYPES, Kinsa, KinsaClient, credentials  # noqa: E402
+from fludash.common import RAW, log, week_ending  # noqa: E402
+from fludash.geo import va_localities  # noqa: E402
+from pull.pull_kinsa import COHORT, HARMONIZE, SIGNAL_TYPES, Kinsa, KinsaClient  # noqa: E402
 
 PROBE_TYPES = ["county", "counties", "msa", "cbsa", "metro", "dma", "zip3", "zip", "zipcode", "city", "hsa",
                "hrr", "region", "subregion"]
@@ -37,7 +45,9 @@ class KinsaVA(Kinsa):
     key = "kinsa_va"
     label = "Kinsa (Virginia)"
     description = ("Kinsa smart-thermometer network, Virginia: % of users reporting illness, age-weighted, "
-                   "daily -> weekly mean over complete Sun-Sat weeks. Statewide only for now. Licensed data.")
+                   "daily -> weekly mean over complete Sun-Sat weeks. Virginia: Kinsa's statewide series. Health "
+                   "districts and regions: population-weighted mean of Kinsa's county values (cough/cold/flu). "
+                   "Licensed data.")
 
     def files(self):
         """Team store (history; read only) first, then this source's own snapshots."""
@@ -49,40 +59,86 @@ class KinsaVA(Kinsa):
                 out.append((dt.datetime.fromtimestamp(f.stat().st_mtime).strftime("%Y-%m-%d"), f))
         for s in self.snapshots():
             for f in s.path.glob("*.csv"):
-                out.append((s.name, f))
+                if not f.name.startswith("county_"):
+                    out.append((s.name, f))
         return sorted(out, key=lambda t: (t[0], t[1].name))
 
-    def fetch(self, snap_dir, remote):
-        today = pd.Timestamp.today()
-        start = self.opt("start")
+    def county_signals(self):
+        v = self.opt("county_signals", ["COUGH_COLD_FLU"])
+        return v.split(",") if isinstance(v, str) else list(v)
+
+    def county_window(self, latest: str):
+        start = self.opt("county_start")
         if not start:
-            last = self.last_local_day()
+            last = max((s.meta.get("county_data_end") or "" for s in self.snapshots()), default="")
             s0 = (pd.Timestamp(last) - pd.Timedelta(days=int(self.opt("overlap", 28)))) if last \
-                else pd.Timestamp("2025-07-01")
+                else pd.Timestamp(latest) - pd.Timedelta(days=364)
             start = s0.strftime("%Y%m%d")
-        end = today.strftime("%Y%m%d")
-        api = KinsaClient()
-        api.login(*credentials())
-        df = api.signal("state", region_id="VA", start=start, end=end)
-        df["date"] = pd.to_datetime(df["yyyymmdd"])
-        df.to_csv(snap_dir / f"kinsa_va_{start}_{end}.csv", index=False)
-        log(f"[kinsa_va] {len(df):,} rows {df['date'].min():%Y-%m-%d} .. {df['date'].max():%Y-%m-%d}")
-        return {"window": [start, end], "rows": len(df), "data_end": df["date"].max().strftime("%Y-%m-%d")}
+        return start, pd.Timestamp.today().strftime("%Y%m%d")
+
+    def fetch(self, snap_dir, remote):
+        """Statewide: usually straight from the cache filled by the national pull (no login).
+        Counties: all US counties from the API (cached), Virginia's kept."""
+        start, end = self.window()
+        api = KinsaClient(overlap=int(self.opt("overlap", 28)))
+        meta = self.write(snap_dir, [api.cached("state", region_id="VA", start=start, end=end)], start, end, api)
+        cs, ce = self.county_window(api.latest)
+        c = api.cached("county", None, cs, ce, self.county_signals())
+        if len(c):
+            c = c[c["region_id"].astype(str).str.zfill(5).str.startswith("51")]
+            c.to_csv(snap_dir / f"county_{cs}_{ce}.csv", index=False)
+            day = pd.to_datetime(c["yyyymmdd"].astype(str))
+            meta.update(county_window=[cs, ce], county_rows=len(c), county_data_end=f"{day.max():%Y-%m-%d}")
+            log(f"[kinsa_va] counties: {c['region_id'].nunique()} Virginia localities, {len(c):,} rows "
+                f"{day.min():%Y-%m-%d} .. {day.max():%Y-%m-%d}; {api.summary()}")
+        meta["api_requests"] = api.requests
+        return meta
 
     def harmonize(self, snapshots):
         g = super().harmonize(snapshots)
         g = g[g["location"] == "51"].copy()                     # FluSight code for Virginia
         g["location"] = "VA"
-        return g
+        return pd.concat([g, self.districts(snapshots)], ignore_index=True)
+
+    def districts(self, snapshots) -> pd.DataFrame:
+        """County daily values -> weekly county means -> population-weighted district / region means."""
+        cols = ["date", "location", "signal", "value", "snapshot"]
+        parts = []
+        for k, s in enumerate(snapshots):
+            for f in s.path.glob("county_*.csv"):
+                d = pd.read_csv(f, dtype={"region_id": str},
+                                usecols=["region_id", "signal_type", "cohort", "yyyymmdd", "percent_ill"])
+                parts.append(d.assign(order=k, snapshot=s.name))
+        if not parts:
+            return pd.DataFrame(columns=cols)
+        d = pd.concat(parts, ignore_index=True)
+        d = d[(d["cohort"] == COHORT) & d["signal_type"].isin(HARMONIZE.values())]
+        d["day"] = pd.to_datetime(d["yyyymmdd"].astype(str))
+        d = d.sort_values("order").drop_duplicates(["region_id", "signal_type", "day"], keep="last")
+        d["date"] = week_ending(d["day"])
+        wk = d.groupby(["region_id", "signal_type", "date"]).agg(
+            value=("percent_ill", "mean"), days=("percent_ill", "count"), snapshot=("snapshot", "last")).reset_index()
+        wk = wk[wk["days"] == 7]                               # complete weeks only
+        loc = va_localities()[["fips", "district_code", "region_code", "pop2024"]]
+        wk = wk.assign(fips=wk["region_id"].str.zfill(5)).merge(loc, on="fips")
+        wk["vw"] = wk["value"] * wk["pop2024"]
+        out = []
+        for col in ("district_code", "region_code"):
+            a = wk.groupby([col, "signal_type", "date"]).agg(vw=("vw", "sum"), pop=("pop2024", "sum"),
+                                                             snapshot=("snapshot", "last")).reset_index()
+            out.append(pd.DataFrame({"date": a["date"], "location": a[col], "value": a["vw"] / a["pop"],
+                                     "signal": a["signal_type"].map({v: k for k, v in HARMONIZE.items()}),
+                                     "snapshot": a["snapshot"]}))
+        return pd.concat(out, ignore_index=True)[cols]
 
     def add_arguments(self, ap):
         super().add_arguments(ap)
+        ap.add_argument("--county-start", help="first day of county data, YYYYMMDD (default: 365 days back)")
         ap.add_argument("--probe", action="store_true",
                         help="try sub-state region types for Virginia and report what the API returns")
 
     def probe(self):
         api = KinsaClient()
-        api.login(*credentials())
         end = pd.Timestamp.today()
         start, end = (end - pd.Timedelta(days=14)).strftime("%Y%m%d"), end.strftime("%Y%m%d")
         for rt in PROBE_TYPES:

@@ -5,8 +5,14 @@ Remote : https://apiv2.kinsainsights.com/api/v1  (POST /auth/login, POST /signal
          Same calls as forecast/Kinsa/kinsa_api_pull.py, made non-interactive and incremental.
 Files  : kinsa_<start>_<end>.csv -- national + 49 states (no AK/HI), signal types COUGH_COLD_FLU,
          SORE_THROAT, FEVER, COUGH, NASAL, the API's columns plus `date`.
-Version: the download date (the API has no release metadata), so `--check` reports "due" once a day.
-         Each pull re-requests the last --overlap days (default 28) so revised days are refreshed.
+Version: the latest day Kinsa has published (GET latest_date_available, public), so a pull happens
+         only when there is a new day. Each pull covers the last --overlap days (default 28) so revised
+         days are refreshed.
+Cache  : every API reply is kept in data/raw/kinsa/_cache/ (shared with pull_kinsa_va.py and
+         pull_kinsa_regions.py); days are requested again only when Kinsa has published a new day and
+         they are recent enough to still be revised (see KinsaClient). A pull that fails half
+         way (e.g. HTTP 500 from Kinsa) keeps what it got, and the next try resumes. Bad credentials
+         give HTTP 400 "Incorrect email or password"; HTTP 500 is Kinsa's side (load / throttling).
 
 History: the team's existing store (/project/bii_nssac/data/kinsa-health, history back to 2017)
 can be linked instead of re-downloaded:
@@ -29,14 +35,16 @@ import json
 import os
 import stat
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pandas as pd  # noqa: E402
 
-from fludash.common import Remote, Signal, Source, http_get, log, to_location, week_ending  # noqa: E402
+from fludash.common import RAW, Remote, Signal, Source, http_get, log, to_location, week_ending  # noqa: E402
 
 API = "https://apiv2.kinsainsights.com/api/v1"
+CACHE = RAW / "kinsa" / "_cache"              # every API reply, by month (see KinsaClient)
 SIGNAL_TYPES = ["COUGH_COLD_FLU", "SORE_THROAT", "FEVER", "COUGH", "NASAL"]
 # same list as /project/bii_nssac/data/kinsa-health/state_codes.pkl (Kinsa has no AK / HI)
 STATES = ["AL", "AR", "AZ", "CA", "CO", "CT", "DC", "DE", "FL", "GA", "IA", "ID", "IL", "IN", "KS",
@@ -49,28 +57,131 @@ HARMONIZE = {"ccf_pct_ill": "COUGH_COLD_FLU", "fever_pct_ill": "FEVER", "sore_th
 CRED_FILE = Path.home() / ".config" / "fludash" / "kinsa.json"
 
 
+def latest_available() -> str:
+    """Most recent day with Kinsa data, 'YYYY-MM-DD' (public endpoint, no login)."""
+    r = json.loads(http_get(f"{API}/latest_date_available", timeout=30, retries=3))
+    return str(r["data"][0]["latest_date"])[:10]
+
+
 class KinsaClient:
-    def __init__(self):
+    """Kinsa API with a local cache (data/raw/kinsa/_cache, shared by every Kinsa pull).
+
+    One cache file per (region type, region id or "all", signal set):
+    _cache/<region_type>/<region_id|all>_<signals>.csv.gz, plus a .json listing every range fetched,
+    when, and the latest day Kinsa had then. A request asks only for the days that are missing, or
+    that may have been revised since: fetched less than `overlap` days after the day itself, and Kinsa
+    has published a new day since. Those days go out as one range per region (split into 31-day
+    pieces for counties, the API's limit, and 365-day pieces otherwise), so a daily update is one
+    request per region, and none when Kinsa has nothing new. The cache is saved after every request,
+    so a pull that fails half way resumes where it stopped. Login happens only when a request is
+    needed; an expired token triggers one re-login."""
+
+    def __init__(self, overlap: int = 28, pause: float = 1.0):
         self.headers = {"Content-Type": "application/json", "Accept": "application/json"}
+        self.overlap, self.pause = overlap, pause
+        self.logged_in, self.requests, self.cached_hits = False, 0, 0
+        self._latest = None
+
+    @property
+    def latest(self) -> str:
+        if self._latest is None:
+            self._latest = latest_available()
+        return self._latest
 
     def _post(self, path, payload, timeout=60):
-        body = http_get(f"{API}/{path}", data=json.dumps(payload).encode(), headers=self.headers,
-                        timeout=timeout)
-        return json.loads(body)
+        if not self.logged_in:
+            self.login(*credentials())
+        for attempt in (0, 1):
+            try:
+                body = http_get(f"{API}/{path}", data=json.dumps(payload).encode(), headers=self.headers,
+                                timeout=timeout)
+                return json.loads(body)
+            except RuntimeError as e:
+                if attempt == 0 and ("HTTP 401" in str(e) or "HTTP 403" in str(e)):
+                    log("[kinsa] token expired? logging in again")
+                    self.login(*credentials())
+                    continue
+                raise
 
     def login(self, email, password):
-        r = self._post("auth/login", {"email": email, "password": password})
+        try:
+            body = http_get(f"{API}/auth/login", data=json.dumps({"email": email, "password": password}).encode(),
+                            headers={k: v for k, v in self.headers.items() if k != "Authorization"},
+                            timeout=60, retries=2)
+        except RuntimeError as e:
+            if "HTTP 400" in str(e) or "HTTP 401" in str(e):
+                raise RuntimeError("Kinsa login refused: incorrect email or password (Kinsa answers HTTP 400 "
+                                   "for a bad login; HTTP 500 means a server-side problem)") from None
+            raise RuntimeError(f"Kinsa login failed: {str(e).splitlines()[0]}") from None
+        r = json.loads(body)
         tok = r.get("token") or r.get("access_token")
         if not tok:
             raise RuntimeError(f"Kinsa login returned no token (keys: {list(r)})")
         self.headers["Authorization"] = f"Bearer {tok}"
+        self.logged_in = True
 
-    def signal(self, region_type, region_id=None, start=None, end=None):
-        p = {"signal_type": SIGNAL_TYPES, "region_type": [region_type], "start_date": start,
-             "end_date": end}
+    def signal(self, region_type, region_id=None, start=None, end=None, signal_types=None):
+        """One API request, no cache. start / end YYYYMMDD."""
+        p = {"signal_type": list(signal_types or SIGNAL_TYPES), "region_type": [region_type],
+             "start_date": start, "end_date": end}
         if region_id:
             p["region_id"] = region_id
-        return pd.DataFrame(self._post("signal", p, timeout=120).get("data", []))
+        if self.requests and self.pause:
+            time.sleep(self.pause)                             # be gentle with the API
+        self.requests += 1
+        try:
+            return pd.DataFrame(self._post("signal", p, timeout=180).get("data", []))
+        except RuntimeError as e:
+            raise RuntimeError(f"Kinsa {region_type} {region_id or ''} {start}-{end}: {str(e).splitlines()[0]}") from None
+
+    def cached(self, region_type, region_id=None, start=None, end=None, signal_types=None) -> pd.DataFrame:
+        """Rows for [start, end] (YYYYMMDD; end capped at the latest day available), from the cache
+        where possible."""
+        sig = sorted(signal_types or SIGNAL_TYPES)
+        tag = "5sym" if sig == sorted(SIGNAL_TYPES) else "+".join(x.lower() for x in sig)
+        latest = pd.Timestamp(self.latest)
+        s0 = pd.Timestamp(start)
+        e0 = min(pd.Timestamp(end), latest) if end else latest
+        if e0 < s0:
+            return pd.DataFrame()
+        folder = CACHE / region_type
+        folder.mkdir(parents=True, exist_ok=True)
+        f = folder / f"{region_id or 'all'}_{tag}.csv.gz"
+        note = f.with_suffix("").with_suffix(".json")
+        ranges = json.loads(note.read_text())["ranges"] if note.exists() else []
+        have = pd.read_csv(f, dtype={"region_id": str}) if f.exists() else pd.DataFrame()
+        # what each day's latest fetch was: (fetched, Kinsa's latest day then)
+        state = {}
+        for r in sorted(ranges, key=lambda r: r["fetched"]):
+            for d in pd.date_range(r["start"], r["end"]):
+                state[d] = (pd.Timestamp(r["fetched"]), r["latest"])
+        need = [d for d in pd.date_range(s0, e0)
+                if d not in state or (state[d][1] != self.latest and state[d][0] < d + pd.Timedelta(days=self.overlap))]
+        if need:
+            span = 31 if region_type == "county" else 365
+            today = pd.Timestamp.today().normalize()
+            for p0 in pd.date_range(need[0], need[-1], freq=f"{span}D"):
+                p1 = min(p0 + pd.Timedelta(days=span - 1), need[-1])
+                d = self.signal(region_type, region_id, f"{p0:%Y%m%d}", f"{p1:%Y%m%d}", sig)
+                if len(d):
+                    d["region_id"] = d["region_id"].astype(str)
+                if len(have):                                   # replace the days just fetched
+                    day = pd.to_datetime(have["yyyymmdd"].astype(str))
+                    have = have[(day < p0) | (day > p1)]
+                have = pd.concat([have, d], ignore_index=True) if len(have) else d
+                ranges.append({"start": f"{p0:%Y-%m-%d}", "end": f"{p1:%Y-%m-%d}", "fetched": f"{today:%Y-%m-%d}",
+                                "latest": self.latest, "rows": len(d)})
+                have.to_csv(f, index=False, compression="gzip")
+                note.write_text(json.dumps({"ranges": ranges}, indent=0))
+        else:
+            self.cached_hits += 1
+        if have.empty:
+            return have
+        day = pd.to_datetime(have["yyyymmdd"].astype(str))
+        return have[(day >= s0) & (day <= e0)].reset_index(drop=True)
+
+    def summary(self) -> str:
+        return f"{self.requests} API request(s); {self.cached_hits} region(s) entirely from the cache"
 
 
 def credentials():
@@ -160,31 +271,35 @@ class Kinsa(Source):
 
     # -- Source interface ----------------------------------------------------------------------
     def remote(self):
-        today = dt.date.today().isoformat()
+        """Version = the latest day Kinsa has published, so a pull happens only when there is a new day."""
+        latest = latest_available()
         last = self.last_local_day()
-        return Remote(version=f"download-{today}", updated=dt.datetime.now(dt.timezone.utc).isoformat(
-            timespec="seconds"), detail=f"no release metadata; local data through {last or 'none'}")
+        return Remote(version=f"data-through-{latest}", updated=dt.datetime.now(dt.timezone.utc).isoformat(
+            timespec="seconds"), detail=f"Kinsa has data through {latest}; local data through {last or 'none'}")
 
-    def fetch(self, snap_dir, remote):
-        today = dt.date.today()
+    def window(self):
         start = self.opt("start")
         if not start:
             last = self.last_local_day()
             s0 = (pd.Timestamp(last) - pd.Timedelta(days=int(self.opt("overlap", 28)))) if last \
                 else pd.Timestamp("2025-07-01")
             start = s0.strftime("%Y%m%d")
-        end = today.strftime("%Y%m%d")
-        api = KinsaClient()
-        api.login(*credentials())
-        frames = [api.signal("national", start=start, end=end)]
+        return start, dt.date.today().strftime("%Y%m%d")
+
+    def fetch(self, snap_dir, remote):
+        start, end = self.window()
+        api = KinsaClient(overlap=int(self.opt("overlap", 28)))
+        frames = [api.cached("national", start=start, end=end)]
         for sc in self.opt("states", STATES):
-            frames.append(api.signal("state", region_id=sc, start=start, end=end))
+            frames.append(api.cached("state", region_id=sc, start=start, end=end))
+        return self.write(snap_dir, frames, start, end, api)
+
+    def write(self, snap_dir, frames, start, end, api):
         df = pd.concat(frames, ignore_index=True)
-        df["date"] = pd.to_datetime(df["yyyymmdd"])
-        f = snap_dir / f"kinsa_{start}_{end}.csv"
-        df.to_csv(f, index=False)
-        log(f"[kinsa] {len(df):,} rows {df['date'].min():%Y-%m-%d} .. {df['date'].max():%Y-%m-%d}")
-        return {"window": [start, end], "rows": len(df),
+        df["date"] = pd.to_datetime(df["yyyymmdd"].astype(str))
+        df.to_csv(snap_dir / f"{self.key}_{start}_{end}.csv", index=False)
+        log(f"[{self.key}] {len(df):,} rows {df['date'].min():%Y-%m-%d} .. {df['date'].max():%Y-%m-%d}; {api.summary()}")
+        return {"window": [start, end], "rows": len(df), "api_requests": api.requests,
                 "data_end": df["date"].max().strftime("%Y-%m-%d")}
 
     def harmonize(self, snapshots):

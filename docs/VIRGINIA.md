@@ -59,12 +59,27 @@ The portal serves the file through a pre-signed S3 redirect that Python's automa
 
 ### Kinsa, Virginia (`kinsa_va`, licensed)
 
-The same Kinsa API and weekly averaging as the national `kinsa` source, but it requests Virginia only,
-so a VA update takes seconds instead of the ~13-minute 50-region pull. History back to 2017 comes from
-the team's Kinsa store (`data/raw/kinsa/_store`, read only). Statewide only for now: it shows on the
-*Virginia* location; districts and regions say "not reported".
+The same Kinsa API, cache and weekly averaging (mean of complete Sun–Sat weeks) as the national `kinsa`
+source, for Virginia only. Private build only.
 
-### FluX forecasts for Virginia (`va_flux`, private build only for now)
+* **Virginia:** Kinsa's statewide series, all five symptom signals, history back to 2017 from the team's
+  Kinsa store (`data/raw/kinsa/_store`, read only).
+* **Health districts and regions:** Kinsa's **county** values (`region_type` "county", all 133 Virginia
+  counties and cities, FIPS 51xxx, matched 1:1 to `localities.csv`), cough/cold/flu by default. Each
+  county's weekly mean, then the **population-weighted mean** (2024 populations) of the counties in each
+  district and region. History starts 365 days before Kinsa's latest day on the first pull (2025-12
+  today); `python pull/pull_kinsa_va.py --force --county-start 20250701` reaches back further (one request
+  per 31 days, cached). More symptoms: `config.json` `{"kinsa_va": {"county_signals": ["COUGH_COLD_FLU", "FEVER"]}}`.
+* Checks (2025-12 to 2026-11): the population-weighted county mean follows Kinsa's statewide series
+  (correlation 0.97), about 5% lower, which is why the VA location keeps the statewide series. District and
+  region series follow VDH's flu ED+UC % (correlation 0.76–0.95, median 0.90; lowest Eastern Shore).
+* Kinsa gives 17 small localities (mostly independent cities; 3.5% of Virginians) their media market's
+  (DMA) value rather than their own. Districts most affected (share of population with its own series):
+  Pittsylvania-Danville 59%, Crater 62%, Central Shenandoah 79%, Alleghany 83%; all others 90% or more.
+* A daily update costs one county request (all US counties, ≤ 31 days) and no state request when the
+  national pull ran first.
+
+### FluX forecasts for Virginia (`va_flux`)
 
 UVA's FluX forecasts for VDH, from the private repository
 [NSSAC/VDH-FluX-forecasting](https://github.com/NSSAC/VDH-FluX-forecasting) (`output/<model>/format_quant/`,
@@ -85,8 +100,9 @@ one (blobless clone in `data/raw/va_flux/_repo`, only new or changed files store
   forecasters fix their truth data, new dates come out near 1 and are left alone. To force a factor:
   `config.json` `{"va_flux": {"scale": 0.5}}` (1 = as published).
 * Older files in the same folders are US state forecasts (to 2025-05); those rows are dropped.
-* **Public build:** left out (badge *internal*), because the repository is private. To publish them with
-  the public VA page: `config.json` `{"va_flux": {"public": true}}`.
+* **Public build:** the forecasts are public (they are published, even though the repository is private),
+  set by `config.json` `{"va_flux": {"public": true}}`. Without that setting they would be left out of the
+  public page (badge *internal*).
 
 ## Geography
 
@@ -115,40 +131,24 @@ To change the layout (finer or coarser grid): `python fludash/assets/va/make_hex
 --preview /tmp/hex.png` (needs scipy, and Pillow for the preview; the county boundaries are downloaded
 once into `fludash/assets/va/.cache/`), then rebuild the dashboard.
 
-## Kinsa by district and region (investigation)
+## Kinsa DMAs and counties
 
-**What we have.** Every Kinsa file we hold (the team store since 2017 and our pulls) has only
-`region_type` *national* and *state*. The team's API script and ours only ever ask for those two. The
-API request takes a `region_type` and `region_id`, but there is no public documentation of other
-region types (searched 2026-12-04), and we hold no stored credentials to test with.
-
-**Step 1: find out what the API offers.** With Kinsa credentials:
+Kinsa serves `region_type` **`county`** (requests up to 31 days) and **`dma`** (Nielsen media markets;
+requests up to a year). The dashboard uses counties (above), because they map exactly onto districts and
+regions. DMAs cross district lines and their county membership is Nielsen's, so they are not on the
+dashboard; pull them for analysis with:
 
 ```bash
-python pull/pull_kinsa_va.py --probe
+python pull/pull_kinsa_regions.py                          # VA DMAs, last 365 days, cough/cold/flu
+python pull/pull_kinsa_regions.py --region-type county     # VA counties and cities
+python pull/pull_kinsa_regions.py --signals COUGH_COLD_FLU,FEVER --start 20250101
 ```
 
-This tries `county`, `msa`, `cbsa`, `metro`, `dma`, `zip3`, `zip`, `city`, `hsa`, `hrr`, `region` and
-`subregion` for Virginia and prints, for each, whether it returns data, how many regions, and example
-region ids. Send the output (or the region ids) and the mapping can be wired in. Asking Kinsa directly
-which sub-state geographies the license covers is worth doing in parallel.
-
-**Step 2: map to districts and regions** (depends on what step 1 finds):
-
-| Kinsa geography | mapping | quality |
-|---|---|---|
-| county / city (FIPS) | `localities.csv` gives each FIPS its district and region exactly; combine as a population-weighted mean of `percent_ill` (or weighted by Kinsa's user counts if the API returns them) | exact; best |
-| ZIP3 / ZIP | ZIP → county (HUD or Census ZCTA relationship file), then as above; ZIPs that straddle counties are split by population | good |
-| metro area (MSA/CBSA) or media market (DMA) | county → MSA/DMA membership (Census delineation file / Nielsen), each district takes the population-weighted mix of the areas its localities fall in | approximate; rural districts outside any MSA get nothing |
-
-Caveats to settle before showing it to VDH:
-
-* **Sample size.** Small districts (Eastern Shore 45k people, Southside 80k, Lenowisco 82k) may have too
-  few thermometer users for a stable weekly signal. Kinsa's `absolute_signal_level` fields hint they
-  have confidence measures; we should suppress district-weeks below a minimum count and maybe show
-  Kinsa only at region level for small districts.
-* **License.** Kinsa stays in the private build only (the public page and `publish_pages.sh` refuse it).
-  Check that the Kinsa agreement allows showing it to VDH staff on a password-protected page.
+Output in `data/raw/kinsa_regions/`. The 12 DMAs with Virginia localities: Washington DC, Richmond-Petersburg,
+Norfolk-Portsmouth-Newport News, Roanoke-Lynchburg, Charlottesville, Harrisonburg, Tri-Cities TN-VA,
+Bluefield-Beckley-Oak Hill, Salisbury, Greensboro-High Point-Winston Salem, Raleigh-Durham,
+Charleston-Huntington (Kinsa ids 511–584). Before showing Kinsa to VDH, check that the Kinsa agreement
+allows it on a password-protected page.
 
 ## Private (password-protected) page
 

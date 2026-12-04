@@ -48,7 +48,7 @@ class VAFluX(FluX):
     homepage = "https://github.com/NSSAC/VDH-FluX-forecasting"
     cadence = "weekly"
     target = "va_flu.all_visits"
-    restricted = not config("va_flux").get("public", False)
+    restricted = str(config("va_flux").get("public", False)).lower() not in ("true", "1", "yes")
     restricted_reason = "internal"
     repo_url, branch = "git@github.com:NSSAC/VDH-FluX-forecasting.git", "main"
     model_map = {"mean-ensemble": "mean_ensemble", "median-ensemble": "median_ensemble"}

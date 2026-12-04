@@ -210,6 +210,13 @@ inside the project. Use `python pipeline.py dashboard --public` for anything sha
   else still updates.
 * The API calls are the same as in `forecast/Kinsa/kinsa_api_pull.py` (login, then one `/signal`
   request for the nation and one per state).
+* **Cache.** Every reply is kept in `data/raw/kinsa/_cache/`, shared by `kinsa`, `kinsa_va` and
+  `pull/pull_kinsa_regions.py` (DMAs / counties). A pull happens only when Kinsa has published a new
+  day (public `latest_date_available`), and then asks each region only for the new day plus the last
+  28 days (still revised). Nothing else is requested again, a VA pull after the national one needs no
+  request at all, and a pull that fails half way resumes where it stopped.
+* **Errors.** A wrong email or password gets HTTP 400 "Incorrect email or password". HTTP 500 is
+  Kinsa's side (load or throttling); the pull retries with back-off and keeps what it already got.
 
 ## Running it weekly
 

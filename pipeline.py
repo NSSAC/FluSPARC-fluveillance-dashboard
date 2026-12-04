@@ -86,8 +86,8 @@ def cmd_status(args) -> int:
             state = "up to date"
         else:
             state = "UPDATE AVAILABLE"
-        if s.key.startswith("kinsa") and not st["error"]:
-            state = "pulled today" if st["up_to_date"] else "due (daily feed)"
+        if s.key.startswith("kinsa") and not st["error"] and st["local_snapshot"] and not st["up_to_date"]:
+            state = "NEW DAY(S)"
         rows.append((s.key, state, _ago(st["remote_updated"]) if not s.key.startswith("kinsa") else "-",
                      st["local_snapshot"] or "-", str(st["n_snapshots"]),
                      st["error"] or st["remote_detail"]))
