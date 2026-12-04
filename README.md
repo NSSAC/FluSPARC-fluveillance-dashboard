@@ -243,6 +243,21 @@ It builds `dashboard/index-public.html`, refuses to publish licensed data, and p
 `gh-pages` branch. One-time setup, step-by-step equivalents and troubleshooting:
 [docs/PUBLISHING.md](docs/PUBLISHING.md).
 
+## Virginia dashboard
+
+A separate dashboard for Virginia's 35 VDH health districts, 5 health regions and the state. It uses
+VDH's ED and urgent-care visits (and both combined), Kinsa for Virginia (private build only) and,
+once configured, VA forecasts. Add `--va-only` to any command and only the Virginia sources and
+outputs are touched (`data/va/harmonized/`, `dashboard/va/`):
+
+```bash
+python pipeline.py run --va-only          # -> dashboard/va/index.html
+./publish_pages.sh --va --update          # public VA page -> gh-pages va/index.html
+```
+
+Details (sources, the ED+UC method, the hex map, Kinsa sub-state mapping, the password-protected
+page): [docs/VIRGINIA.md](docs/VIRGINIA.md).
+
 ## Branding
 
 The header logo and the browser-tab icon come from `fludash/assets/`. The page inlines small copies from
@@ -254,7 +269,7 @@ The header logo and the browser-tab icon come from `fludash/assets/`. The page i
 1. Copy the closest `pull/pull_*.py`. Set `key`, `label`, `description`, `signals`, and implement
    `remote()` (cheap "what is the latest release?"), `fetch()` (download into the snapshot
    folder) and `harmonize()` (return `date, location, signal, value, snapshot`).
-2. Add the module name to `MODULES` in `pull/__init__.py`. Its position sets the button order and color.
+2. Add the module name to the profile's `modules` in `fludash/geo.py` (`NATIONAL` or `VA`). Its position sets the button order and color.
 3. `python pull/pull_new.py && python pipeline.py harmonize dashboard`.
 
 Easy candidates: CDC/Delphi clinical-lab % positive (`fluview_resp_lab_clinical`), NWSS wastewater

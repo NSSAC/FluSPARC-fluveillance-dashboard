@@ -1,0 +1,134 @@
+fips,locality,district,region,pop2024
+51041,Chesterfield,Chesterfield,Central Region,389793
+51145,Powhatan,Chesterfield,Central Region,32392
+51570,Colonial Heights,Chesterfield,Central Region,18674
+51036,Charles City,Chickahominy,Central Region,6564
+51075,Goochland,Chickahominy,Central Region,28223
+51085,Hanover,Chickahominy,Central Region,115309
+51127,New Kent,Chickahominy,Central Region,27218
+51053,Dinwiddie,Crater,Central Region,28576
+51081,Greensville,Crater,Central Region,11150
+51149,Prince George,Crater,Central Region,43589
+51181,Surry,Crater,Central Region,6579
+51183,Sussex,Crater,Central Region,10753
+51595,Emporia,Crater,Central Region,5402
+51670,Hopewell,Crater,Central Region,22970
+51730,Petersburg,Crater,Central Region,34058
+51087,Henrico,Henrico,Central Region,338696
+51007,Amelia,Piedmont,Central Region,13716
+51029,Buckingham,Piedmont,Central Region,17115
+51037,Charlotte,Piedmont,Central Region,11258
+51049,Cumberland,Piedmont,Central Region,10062
+51111,Lunenburg,Piedmont,Central Region,12060
+51135,Nottoway,Piedmont,Central Region,15632
+51147,Prince Edward,Piedmont,Central Region,22276
+51760,Richmond City,Richmond,Central Region,233655
+51025,Brunswick,Southside,Central Region,15750
+51083,Halifax,Southside,Central Region,33448
+51117,Mecklenburg,Southside,Central Region,30824
+51550,Chesapeake,Chesapeake,Eastern Region,254997
+51001,Accomack,Eastern Shore,Eastern Region,33411
+51131,Northampton,Eastern Shore,Eastern Region,12004
+51650,Hampton,Hampton,Eastern Region,137596
+51710,Norfolk,Norfolk,Eastern Region,231105
+51095,James City,Peninsula,Eastern Region,82797
+51199,York,Peninsula,Eastern Region,71410
+51700,Newport News,Peninsula,Eastern Region,183056
+51735,Poquoson,Peninsula,Eastern Region,12854
+51830,Williamsburg,Peninsula,Eastern Region,16030
+51740,Portsmouth,Portsmouth,Eastern Region,96482
+51057,Essex,Three Rivers,Eastern Region,10683
+51073,Gloucester,Three Rivers,Eastern Region,40154
+51097,King and Queen,Three Rivers,Eastern Region,6747
+51101,King William,Three Rivers,Eastern Region,19232
+51103,Lancaster,Three Rivers,Eastern Region,11062
+51115,Mathews,Three Rivers,Eastern Region,8602
+51119,Middlesex,Three Rivers,Eastern Region,10949
+51133,Northumberland,Three Rivers,Eastern Region,12397
+51159,Richmond County,Three Rivers,Eastern Region,9215
+51193,Westmoreland,Three Rivers,Eastern Region,19235
+51810,Virginia Beach,Virginia Beach,Eastern Region,454808
+51093,Isle of Wight,Western Tidewater,Eastern Region,40942
+51175,Southampton,Western Tidewater,Eastern Region,17941
+51620,Franklin City,Western Tidewater,Eastern Region,8373
+51800,Suffolk,Western Tidewater,Eastern Region,103105
+51510,Alexandria,Alexandria,Northern Region,159102
+51013,Arlington,Arlington,Northern Region,239807
+51059,Fairfax,Fairfax,Northern Region,1160925
+51600,Fairfax City,Fairfax,Northern Region,26340
+51610,Falls Church,Fairfax,Northern Region,15034
+51107,Loudoun,Loudoun,Northern Region,443380
+51153,Prince William,Prince William,Northern Region,497003
+51683,Manassas City,Prince William,Northern Region,43616
+51685,Manassas Park,Prince William,Northern Region,16611
+51003,Albemarle,Blue Ridge,Northwest Region,117313
+51065,Fluvanna,Blue Ridge,Northwest Region,28746
+51079,Greene,Blue Ridge,Northwest Region,21744
+51109,Louisa,Blue Ridge,Northwest Region,42109
+51125,Nelson,Blue Ridge,Northwest Region,14766
+51540,Charlottesville,Blue Ridge,Northwest Region,44767
+51015,Augusta,Central Shenandoah,Northwest Region,78622
+51017,Bath,Central Shenandoah,Northwest Region,4071
+51091,Highland,Central Shenandoah,Northwest Region,2348
+51163,Rockbridge,Central Shenandoah,Northwest Region,22368
+51165,Rockingham,Central Shenandoah,Northwest Region,87674
+51530,Buena Vista City,Central Shenandoah,Northwest Region,6581
+51660,Harrisonburg,Central Shenandoah,Northwest Region,51164
+51678,Lexington,Central Shenandoah,Northwest Region,7802
+51790,Staunton,Central Shenandoah,Northwest Region,26361
+51820,Waynesboro,Central Shenandoah,Northwest Region,23498
+51043,Clarke,Lord Fairfax,Northwest Region,15598
+51069,Frederick,Lord Fairfax,Northwest Region,98109
+51139,Page,Lord Fairfax,Northwest Region,23686
+51171,Shenandoah,Lord Fairfax,Northwest Region,45441
+51187,Warren,Lord Fairfax,Northwest Region,42461
+51840,Winchester,Lord Fairfax,Northwest Region,27800
+51033,Caroline,Rappahannock,Northwest Region,33477
+51099,King George,Rappahannock,Northwest Region,28816
+51177,Spotsylvania,Rappahannock,Northwest Region,152021
+51179,Stafford,Rappahannock,Northwest Region,168919
+51630,Fredericksburg,Rappahannock,Northwest Region,29992
+51047,Culpeper,Rappahannock Rapidan,Northwest Region,56125
+51061,Fauquier,Rappahannock Rapidan,Northwest Region,75865
+51113,Madison,Rappahannock Rapidan,Northwest Region,14252
+51137,Orange,Rappahannock Rapidan,Northwest Region,38986
+51157,Rappahannock,Rappahannock Rapidan,Northwest Region,7479
+51005,Alleghany,Alleghany,Southwest Region,14632
+51023,Botetourt,Alleghany,Southwest Region,34129
+51045,Craig,Alleghany,Southwest Region,4829
+51161,Roanoke County,Alleghany,Southwest Region,97334
+51580,Covington,Alleghany,Southwest Region,5663
+51775,Salem,Alleghany,Southwest Region,25908
+51009,Amherst,Central Virginia,Southwest Region,31650
+51011,Appomattox,Central Virginia,Southwest Region,16957
+51019,Bedford,Central Virginia,Southwest Region,82182
+51031,Campbell,Central Virginia,Southwest Region,55342
+51680,Lynchburg,Central Virginia,Southwest Region,80301
+51027,Buchanan,Cumberland Plateau,Southwest Region,18632
+51051,Dickenson,Cumberland Plateau,Southwest Region,13411
+51167,Russell,Cumberland Plateau,Southwest Region,25420
+51185,Tazewell,Cumberland Plateau,Southwest Region,38875
+51105,Lee,Lenowisco,Southwest Region,21780
+51169,Scott,Lenowisco,Southwest Region,21388
+51195,Wise,Lenowisco,Southwest Region,34973
+51720,Norton,Lenowisco,Southwest Region,3478
+51021,Bland,Mount Rogers,Southwest Region,6186
+51035,Carroll,Mount Rogers,Southwest Region,29242
+51077,Grayson,Mount Rogers,Southwest Region,15265
+51173,Smyth,Mount Rogers,Southwest Region,29137
+51191,Washington,Mount Rogers,Southwest Region,54098
+51197,Wythe,Mount Rogers,Southwest Region,28100
+51520,Bristol,Mount Rogers,Southwest Region,16316
+51640,Galax,Mount Rogers,Southwest Region,6739
+51063,Floyd,New River,Southwest Region,15658
+51071,Giles,New River,Southwest Region,16533
+51121,Montgomery,New River,Southwest Region,98998
+51155,Pulaski,New River,Southwest Region,33579
+51750,Radford,New River,Southwest Region,17273
+51143,Pittsylvania,Pittsylvania-Danville,Southwest Region,59410
+51590,Danville,Pittsylvania-Danville,Southwest Region,41993
+51770,Roanoke City,Roanoke,Southwest Region,97912
+51067,Franklin County,West Piedmont,Southwest Region,55637
+51089,Henry,West Piedmont,Southwest Region,49385
+51141,Patrick,West Piedmont,Southwest Region,17308
+51690,Martinsville,West Piedmont,Southwest Region,13834

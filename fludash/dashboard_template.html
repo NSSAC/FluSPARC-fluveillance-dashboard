@@ -76,6 +76,15 @@ main { padding: 10px 16px 40px; max-width: 1500px; }
 .hex.us polygon { stroke: var(--ink2); stroke-width: 1.5; }
 .hex.on polygon { stroke: var(--ink); stroke-width: 2.6; stroke-dasharray: none; }
 .hex.on text { font-weight: 800; }
+.geomode { margin: 0 0 4px; }
+.geomode .seg button { font-size: 11px; padding: 1px 7px; }
+.reglab { display: none; fill: var(--ink); font-size: 11px; font-weight: 750; text-anchor: middle; dominant-baseline: central;
+  pointer-events: none; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+#hexmap.regmode .reglab { display: block; }
+#hexmap.regmode .hex text { display: none; }
+#hexmap.regmode .hex polygon { stroke-width: 0.6; }
+#hexmap.regmode .hex.on polygon { stroke-width: 2.2; }
 .maphint { color: var(--muted); font-size: 11px; margin-top: 2px; }
 .maplegend { font-size: 11px; color: var(--ink2); margin-top: 4px; }
 .maplegend .ttl { margin-bottom: 3px; }
@@ -202,9 +211,10 @@ summary { cursor: pointer; font-weight: 650; }
   <div class="panel">
     <div class="ctlgrid">
       <div class="mapbox">
+        <div class="geomode" id="geomodebox" hidden><span class="lbl">Map</span><span class="seg" id="geomode"></span></div>
         <svg id="hexmap" role="group" aria-label="choose a location"></svg>
         <div class="maplegend" id="maplegend"></div>
-        <div class="maphint">Click a state (or US) · Shift+← → steps through.</div>
+        <div class="maphint" id="maphint">Click a state (or US) · Shift+← → steps through.</div>
       </div>
       <div class="sources" id="sources"></div>
     </div>
@@ -295,14 +305,18 @@ D.sources.forEach(function (src) {
     ORDER.push(sid);
   });
 });
-["flusight.nhsn_flu_admissions", "nssp.flu_ed_pct", "ilinet.ili_pct", "flux.mean_ensemble"].forEach(function (sid) {
+(D.defaults || ["flusight.nhsn_flu_admissions", "nssp.flu_ed_pct", "ilinet.ili_pct", "flux.mean_ensemble"]).forEach(function (sid) {
   if (SIG[sid]) DEFAULTS.push(sid);
 });
 if (!DEFAULTS.length && ORDER.length) DEFAULTS.push(ORDER[0]);
 var LOCS = D.locations;
+var GEO = D.geo || {}, DEF = GEO["default"] || "US", HEX = GEO.hex || {};
+var GMODES = GEO.modes || null;       // e.g. [["district", "Health districts"], ["region", "Health regions"]]
+var KIND = {}, PARENT = {};
+LOCS.forEach(function (l) { KIND[l.code] = l.kind; PARENT[l.code] = l.parent; });
 
 // ---------------------------------------------------------------- state
-var S = {loc: "US", sel: DEFAULTS.slice(), seasons: [CURY], axis: "unit", view: "timeline", map: "change",
+var S = {loc: DEF, gmode: GMODES ? GMODES[0][0] : null, sel: DEFAULTS.slice(), seasons: [CURY], axis: "unit", view: "timeline", map: "change",
          date: null};      // date: the set week (week-ending Saturday); null = the latest week with data
 var FC = D.forecasts || {};
 var VT = D.vintages || null;          // revisions: {sid, k, through, asof, data: {abbr: {lo, hi, v}}}
@@ -310,7 +324,7 @@ var SC = D.scores || null;            // forecast scores: {h, baseline, data: {a
 var MAPMODES = [["change", "1-week change"], ["level", "% of last season's peak"]];
 var VIEWS = [["timeline", "Timeline"], ["overlay", "Overlay seasons"]];
 var AXES = [["unit", "One per unit"], ["signal", "One per signal"], ["peak", "% of peak"], ["panels", "Stacked panels"]];
-var STORE = "flu-surveillance-dashboard";
+var STORE = GEO.store || "flu-surveillance-dashboard";
 
 function readHash() {
   var h = "";
@@ -327,6 +341,7 @@ function readHash() {
     else if (k === "a") o.axis = v;
     else if (k === "v") o.view = v;
     else if (k === "d") o.date = v;
+    else if (k === "g") o.gmode = v;
   });
   return o;
 }
@@ -352,10 +367,12 @@ function apply(o) {
   if (o.axis && valid(AXES, o.axis)) S.axis = o.axis;
   if (o.view && valid(VIEWS, o.view)) S.view = o.view;
   if ("date" in o) S.date = /^\d{4}-\d{2}-\d{2}$/.test(o.date || "") ? o.date : null;
+  if (GMODES && o.gmode && valid(GMODES, o.gmode)) S.gmode = o.gmode;
+  if (GMODES && KIND[S.loc] && KIND[S.loc] !== "state" && valid(GMODES, KIND[S.loc])) S.gmode = KIND[S.loc];
 }
 function save() {
   var h = "#loc=" + S.loc + "&s=" + S.sel.join(",") + "&r=" + years().join(",") + "&a=" + S.axis + "&v=" + S.view + "&m=" + S.map +
-          (S.date ? "&d=" + S.date : "");
+          (S.date ? "&d=" + S.date : "") + (GMODES ? "&g=" + S.gmode : "");
   try { history.replaceState(null, "", h); } catch (e) {}
   try { localStorage.setItem(STORE, JSON.stringify(S)); } catch (e) {}
 }
@@ -464,44 +481,64 @@ function selected() {   // catalog order, so colours / dashes never depend on cl
 
 // ---------------------------------------------------------------- hex map
 // pointy-top hexes, odd rows shifted half a hex right; [row, col]
-var HEX = {
-  AK: [0, 0], US: [0, 5], ME: [0, 11],
-  VT: [1, 9], NH: [1, 10],
-  WA: [2, 0], ID: [2, 1], MT: [2, 2], ND: [2, 3], MN: [2, 4], WI: [2, 5], MI: [2, 7], NY: [2, 9], MA: [2, 10],
-  OR: [3, 0], NV: [3, 1], WY: [3, 2], SD: [3, 3], IA: [3, 4], IL: [3, 5], IN: [3, 6], OH: [3, 7], PA: [3, 8],
-  NJ: [3, 9], CT: [3, 10], RI: [3, 11],
-  CA: [4, 0], UT: [4, 1], CO: [4, 2], NE: [4, 3], MO: [4, 4], KY: [4, 5], WV: [4, 6], VA: [4, 7], MD: [4, 8], DE: [4, 9],
-  AZ: [5, 1], NM: [5, 2], KS: [5, 3], AR: [5, 4], TN: [5, 5], NC: [5, 6], SC: [5, 7], DC: [5, 8],
-  OK: [6, 3], LA: [6, 4], MS: [6, 5], AL: [6, 6], GA: [6, 7],
-  HI: [7, 0], TX: [7, 3], FL: [7, 7], PR: [7, 10]
-};
+// hex layout: D.geo.hex (fludash/geo.py), [row, col], odd rows shifted half a hex
+function hexTarget(code) {          // what a hex stands for: in region mode, its district's region
+  return S.gmode === "region" && KIND[code] === "district" && PARENT[code] ? PARENT[code] : code;
+}
 function buildHex() {
   var svg = $("hexmap"); svg.textContent = "";
   var R = 16, W = Math.sqrt(3) * R, pad = 2, extra = 0, maxc = 0, maxr = 0;
-  var pos = {};
+  var pos = {}, cells = [];
   LOCS.forEach(function (l) {
     var p = HEX[l.code];
-    if (!p) { p = [8, extra++]; }       // anything new lands in a spare row
-    pos[l.code] = p; maxc = Math.max(maxc, p[1] + (p[0] % 2 ? 0.5 : 0)); maxr = Math.max(maxr, p[0]);
+    if (!p) { if (GMODES && l.kind !== "state" && l.kind !== "district") return; p = [8, extra++]; }   // regions have no cell
+    pos[l.code] = p; cells.push(l); maxc = Math.max(maxc, p[1] + (p[0] % 2 ? 0.5 : 0)); maxr = Math.max(maxr, p[0]);
   });
-  var width = (maxc + 1) * W + 2 * pad, height = maxr * 1.5 * R + 2 * R + 2 * pad;
+  var width = (maxc + 1) * W + 2 * pad, height = maxr * 1.5 * R + 2 * R + 2 * pad, ctr = {};
   svg.setAttribute("viewBox", "0 0 " + width.toFixed(1) + " " + height.toFixed(1));
-  LOCS.forEach(function (l) {
+  cells.forEach(function (l) {
     var p = pos[l.code], cx = pad + W / 2 + (p[1] + (p[0] % 2 ? 0.5 : 0)) * W, cy = pad + R + p[0] * 1.5 * R;
+    ctr[l.code] = [cx, cy];
     var pts = [], r = R - 1.2;                       // small surface gap between hexes
     for (var k = 0; k < 6; k++) {
       var a = Math.PI / 180 * (60 * k - 90);
       pts.push((cx + r * Math.cos(a)).toFixed(1) + "," + (cy + r * Math.sin(a)).toFixed(1));
     }
-    var g = sv("g", {"class": "hex" + (l.code === "US" ? " us" : ""), tabindex: "0", role: "button",
+    var g = sv("g", {"class": "hex" + (l.code === DEF ? " us" : ""), tabindex: "0", role: "button",
                      "data-code": l.code, "aria-label": l.name});
     var t = sv("title", {}); t.textContent = l.name; g.appendChild(t);
     g.appendChild(sv("polygon", {points: pts.join(" ")}));
     var tx = sv("text", {x: cx.toFixed(1), y: cy.toFixed(1)}); tx.textContent = l.code; g.appendChild(tx);
-    g.addEventListener("click", function () { setLoc(l.code); });
-    g.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setLoc(l.code); } });
+    g.addEventListener("click", function () { setLoc(hexTarget(l.code)); });
+    g.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setLoc(hexTarget(l.code)); } });
     svg.appendChild(g);
   });
+  // region names, centred on each region's hexes (shown in region mode)
+  var lab = GEO.region_label || {}, gl = sv("g", {id: "reglabels"});
+  Object.keys(lab).forEach(function (rc) {
+    var xs = [], ys = [];
+    cells.forEach(function (l) { if (PARENT[l.code] === rc) { xs.push(ctr[l.code][0]); ys.push(ctr[l.code][1]); } });
+    if (!xs.length) return;
+    var an = GEO.region_anchor && ctr[GEO.region_anchor[rc]];
+    var x = an ? an[0] : xs.reduce(function (a, b) { return a + b; }) / xs.length, y = an ? an[1] : ys.reduce(function (a, b) { return a + b; }) / ys.length;
+    var t = sv("text", {"class": "reglab", x: x.toFixed(1), y: y.toFixed(1)}); t.textContent = lab[rc]; gl.appendChild(t);
+  });
+  svg.appendChild(gl);
+  var box = $("geomodebox");
+  if (GMODES) {
+    box.hidden = false;
+    var seg = $("geomode"); seg.textContent = "";
+    GMODES.forEach(function (o) {
+      var b = el("button", {"data-v": o[0], "aria-pressed": "false"}, o[1]);
+      b.onclick = function () {
+        if (S.gmode === o[0]) return;
+        S.gmode = o[0];
+        if (KIND[S.loc] !== "state") S.loc = o[0] === "region" ? (PARENT[S.loc] || S.loc) : DEF;   // region -> its view; district list starts at VA
+        render();
+      };
+      seg.appendChild(b);
+    });
+  }
 }
 // colour = the most recently selected signal: 1-week change (diverging) or level vs last season's peak
 var BINS = {
@@ -577,8 +614,11 @@ function markHex() {
   var sid = mapSignal(), svg = $("hexmap"), gs = svg.querySelectorAll(".hex"), on = null;
   var g = sid ? SIG[sid] : null, mode = BINS[S.map], cols = [];
   for (var b = 0; b < 6; b++) cols.push(css(mode.pre + b));
+  svg.classList.toggle("regmode", S.gmode === "region");
+  if (GMODES) markSeg("geomode", S.gmode);
+  var onAll = [];
   for (var k = 0; k < gs.length; k++) {
-    var c = gs[k].getAttribute("data-code"), poly = gs[k].querySelector("polygon"), txt = gs[k].querySelector("text");
+    var c = hexTarget(gs[k].getAttribute("data-code")), poly = gs[k].querySelector("polygon"), txt = gs[k].querySelector("text");
     var v = sid ? mapValue(sid, c) : null, ok = v && !v.stale && v.pct != null;
     var tip = locName(c);
     if (g) {
@@ -600,9 +640,9 @@ function markHex() {
     gs[k].classList.toggle("on", c === S.loc);
     gs[k].setAttribute("aria-pressed", c === S.loc ? "true" : "false");
     gs[k].setAttribute("aria-label", tip);
-    if (c === S.loc) on = gs[k];
+    if (c === S.loc) onAll.push(gs[k]);
   }
-  if (on) svg.appendChild(on);        // selected outline drawn above its neighbours
+  onAll.forEach(function (g) { svg.insertBefore(g, $("reglabels")); });   // selected outline drawn above its neighbours
   // legend
   var ttl = $("mlttl"), keys = $("mlkeys");
   ttl.textContent = ""; keys.textContent = "";
@@ -737,10 +777,13 @@ function buildLocs() {
   LOCS.forEach(function (l) { var o = el("option", {value: l.code}); o.textContent = l.name; dl.appendChild(o); });
   buildHex();
 }
+function stepList() {               // Shift+arrows: the state plus the locations of the map mode
+  return LOCS.filter(function (l) { return !GMODES || l.kind === "state" || l.kind === S.gmode; });
+}
 function markLoc() {
-  var j = findLoc(S.loc), pos = $("pos"); pos.textContent = "";
+  var L = stepList(), j = L.map(function (l) { return l.code; }).indexOf(S.loc), pos = $("pos"); pos.textContent = "";
   pos.appendChild(document.createTextNode(S.loc + " · " + locName(S.loc) + " "));
-  pos.appendChild(el("span", {"class": "n"}, "(" + (j + 1) + " / " + LOCS.length + ")"));
+  pos.appendChild(el("span", {"class": "n"}, "(" + (j + 1) + " / " + L.length + ")"));
   $("tloc").textContent = locName(S.loc);
   markHex();
 }
@@ -748,9 +791,13 @@ function setLoc(code) {
   var j = findLoc(code);
   if (j < 0) return;
   S.loc = LOCS[j].code;
+  if (GMODES && LOCS[j].kind !== "state" && valid(GMODES, LOCS[j].kind)) S.gmode = LOCS[j].kind;
   render();
 }
-function step(d) { var j = findLoc(S.loc); setLoc(LOCS[(j + d + LOCS.length) % LOCS.length].code); }
+function step(d) {
+  var L = stepList(), j = L.map(function (l) { return l.code; }).indexOf(S.loc);
+  setLoc(L[(j + d + L.length) % L.length].code);
+}
 
 // ---------------------------------------------------------------- chart
 function seasonLines(ys) {
@@ -1486,8 +1533,12 @@ function buildAbout() {
     (D.sources.some(function (x) { return x.key === "kinsa"; }) ? "Kinsa is the mean of daily values over complete weeks. " : "") +
     "On this page a season runs from MMWR week 30 to week 29 (about Aug to Jul): the season buttons, the overlay and the season-max columns use that boundary. " +
     "Pick any set of seasons; in the timeline, skipped seasons are cut out and shown as a short break. " +
-    "The hex map is coloured by the most recently selected signal, either by its change in the latest week or by the latest week as a % of last season's peak; states whose last report is more than two weeks older than the newest are left uncoloured. " +
-    "Dotted vertical lines mark Oct 1. NHSN hospital reporting was voluntary May-Oct 2024, so admissions in that window are near zero; turn on NHSN HRD '% hospitals reporting' to see coverage. " +
+    "The hex map is coloured by the most recently selected signal, either by its change in the latest week or by the latest week as a % of last season's peak; " +
+    (GEO.unit || "state") + "s whose last report is more than two weeks older than the newest are left uncoloured. " +
+    (GMODES ? "Switch the map between health districts and health regions above it; in the region view every district shows its region's value and a click selects the region. " : "") +
+    "Dotted vertical lines mark Oct 1. " +
+    (D.sources.some(function (x) { return x.key === "flusight" || x.key === "nhsn_hrd"; }) ?
+      "NHSN hospital reporting was voluntary May-Oct 2024, so admissions in that window are near zero; turn on NHSN HRD '% hospitals reporting' to see coverage. " : "") +
     "Y-axes: 'One per unit' shares an axis between series with the same unit; the coloured axis line marks the source when an axis holds one source. " +
     "Built " + D.generated + " from data/harmonized (" + (D.harmonized_at || "") + ")." + (D.public ? " Public build: licensed sources removed." : "")));
 }
@@ -1506,6 +1557,9 @@ if (window.matchMedia) {
   var mq = matchMedia("(prefers-color-scheme: dark)");
   if (mq.addEventListener) mq.addEventListener("change", restyle);
 }
+if (GEO.search) $("q").placeholder = GEO.search;
+if (GEO.hint) $("maphint").textContent = GEO.hint;
+$("reset").title = "back to the default view, as on a first visit (" + DEF + ", default signals, latest season and date)";
 $("meta").textContent = "data through " + D.data_through + " · built " + D.generated + " · " +
   D.sources.length + " sources" + (D.public ? " · public build" : "");
 buildLocs(); buildSources(); buildSeasons(); buildMapLegend(); buildSeg("view", VIEWS, "view"); buildSeg("axis", AXES, "axis"); buildAbout();
@@ -1514,7 +1568,7 @@ $("next").onclick = function () { step(1); };
 $("theme").onclick = themeToggle;
 $("csv").onclick = downloadCsv;
 $("reset").onclick = function () {              // as on a first visit (the theme choice is kept)
-  S.loc = "US"; S.sel = DEFAULTS.slice(); S.seasons = [CURY]; S.axis = "unit"; S.view = "timeline"; S.map = "change"; S.date = null;
+  S.loc = DEF; S.gmode = GMODES ? GMODES[0][0] : null; S.sel = DEFAULTS.slice(); S.seasons = [CURY]; S.axis = "unit"; S.view = "timeline"; S.map = "change"; S.date = null;
   RO.hoverX = null; RO.rev = (RO.rev || 0) + 1; RO.folded = false;
   try { localStorage.removeItem(STORE); localStorage.removeItem(STORE + "-readout"); } catch (e) {}
   render();

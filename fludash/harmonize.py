@@ -21,7 +21,8 @@ import json
 
 import pandas as pd
 
-from .common import HARMONIZED, locations, log, mmwr_week, season_of
+from .common import log, mmwr_week, season_of
+from .geo import profile as get_profile
 from .scores import score
 
 COLUMNS = ["date", "mmwr_year", "mmwr_week", "season", "location", "abbr", "location_name",
@@ -30,7 +31,7 @@ COLUMNS = ["date", "mmwr_year", "mmwr_week", "season", "location", "abbr", "loca
 
 def _one(src) -> pd.DataFrame | None:
     snaps = src.snapshots()
-    has_files = bool(snaps) or (src.key == "kinsa" and any(True for _ in src.files()))
+    has_files = bool(snaps) or (hasattr(src, "files") and any(True for _ in src.files()))   # Kinsa: linked store
     if not has_files:
         log(f"[{src.key}] no local data yet -- run: python pull/pull_{src.key}.py")
         return None
@@ -81,7 +82,12 @@ def _one_forecast(src) -> pd.DataFrame | None:
     return df
 
 
-def harmonize(sources, write: bool = True) -> pd.DataFrame:
+def harmonize(sources, write: bool = True, profile=None) -> pd.DataFrame:
+    """profile: fludash.geo profile key or object (default national); sets the output folder and the
+    location list."""
+    prof = get_profile(profile) if not hasattr(profile, "harmonized") else profile
+    HARMONIZED = prof.harmonized
+    locs = prof.locations()
     frames, fcs, vints, manifest, catalog, targets = [], [], [], {}, [], {}
     for src in sources:
         for s in src.signals:
@@ -148,7 +154,7 @@ def harmonize(sources, write: bool = True) -> pd.DataFrame:
     df = pd.concat(frames, ignore_index=True)
     df = df.join(mmwr_week(df["date"]))
     df["season"] = season_of(df["date"])
-    loc = locations().rename(columns={"abbreviation": "abbr"})
+    loc = locs
     df = df.merge(loc[["location", "abbr", "location_name"]], on="location", how="left")
     df = df.merge(cat[["source", "signal", "unit"]], on=["source", "signal"], how="left")
     df = df[COLUMNS].sort_values(["source", "signal", "location", "date"]).reset_index(drop=True)
@@ -165,7 +171,7 @@ def harmonize(sources, write: bool = True) -> pd.DataFrame:
         fcp, fcc = HARMONIZED / "forecasts.parquet", HARMONIZED / "forecasts.csv"
         if fcs:
             fc = pd.concat(fcs, ignore_index=True)
-            loc = locations().rename(columns={"abbreviation": "abbr"})
+            loc = locs
             fc = fc.merge(loc[["location", "abbr"]], on="location", how="left")[FC_COLUMNS]
             fc = fc.sort_values(["source", "signal", "location", "reference_date", "horizon", "quantile"])
             fc.assign(reference_date=fc["reference_date"].dt.strftime("%Y-%m-%d"),
@@ -201,7 +207,7 @@ def harmonize(sources, write: bool = True) -> pd.DataFrame:
             f.unlink(missing_ok=True)
         if vints:
             v = pd.concat(vints, ignore_index=True)
-            loc = locations().rename(columns={"abbreviation": "abbr"})
+            loc = locs
             v = v.merge(loc[["location", "abbr"]], on="location", how="left")
             v = v[["source", "signal", "as_of", "date", "location", "abbr", "value"]] \
                 .sort_values(["source", "signal", "location", "as_of", "date"])

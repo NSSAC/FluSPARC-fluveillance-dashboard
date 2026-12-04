@@ -9,8 +9,13 @@
     python pipeline.py dashboard [--public]   # rebuild dashboard/index.html (--public drops Kinsa)
     python pipeline.py run                    # update + harmonize + dashboard (the weekly job)
 
-Sources: flusight nhsn_hrd nssp ilinet flusurv kinsa  (each also runs alone: pull/pull_<name>.py)
-A failing source (network, credentials) is reported and skipped; the rest still run.
+    python pipeline.py run --va-only          # the Virginia dashboard instead (same commands; its own
+                                              # sources, data/va/harmonized/ and dashboard/va/)
+
+National sources: flusight nhsn_hrd nssp ilinet flusurv kinsa flux flusight_models
+Virginia sources: va_ed va_uc va_all (one download) kinsa_va va_forecasts
+Each also runs alone: pull/pull_<name>.py. A failing source (network, credentials) is reported and
+skipped; the rest still run. A source that is not configured yet (va_forecasts) is skipped quietly.
 """
 from __future__ import annotations
 
@@ -20,12 +25,30 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from fludash.common import log  # noqa: E402
+from fludash.common import NotConfigured, log  # noqa: E402
 from pull import sources as all_sources  # noqa: E402
 
 
-def pick(names: str | None):
-    srcs = all_sources()
+def prof(args):
+    return "va" if getattr(args, "va_only", False) else (getattr(args, "profile", None) or "national")
+
+
+def pick(names: str | None, profile: str = "national", pulling: bool = False):
+    """Sources of the profile (or the named subset). pulling: drop sources that only read another
+    source's download (va_uc, va_all read va_ed's), keeping one puller per download."""
+    srcs = all_sources(profile)
+    if pulling:
+        lead = {s.key: s for s in srcs}
+        out = []
+        for s in srcs if not names else [s for s in srcs if s.key in names.split(",")]:
+            s = lead.get(s.shares_raw_with, s) if s.shares_raw_with else s
+            if s not in out:
+                out.append(s)
+        if names:
+            unknown = set(n.strip() for n in names.split(",")) - set(lead)
+            if unknown:
+                raise SystemExit(f"unknown source(s) {sorted(unknown)}; choose from {sorted(lead)}")
+        return out
     if not names:
         return srcs
     want = [n.strip() for n in names.split(",") if n.strip()]
@@ -48,12 +71,14 @@ def _ago(iso: str) -> str:
 
 def cmd_status(args) -> int:
     from concurrent.futures import ThreadPoolExecutor
-    srcs = pick(args.sources)
+    srcs = pick(args.sources, prof(args), pulling=True)
     with ThreadPoolExecutor(len(srcs)) as ex:        # data.cdc.gov metadata calls take 5-20 s each
         checks = list(ex.map(lambda s: s.check(), srcs))
     rows, bad = [], 0
     for s, st in zip(srcs, checks):
-        if st["error"]:
+        if st["error"].startswith("NotConfigured"):
+            state = "not configured"
+        elif st["error"]:
             state, bad = "ERROR", bad + 1
         elif not st["local_snapshot"]:
             state = "NEW (never pulled)"
@@ -61,9 +86,9 @@ def cmd_status(args) -> int:
             state = "up to date"
         else:
             state = "UPDATE AVAILABLE"
-        if s.key == "kinsa" and not st["error"]:
+        if s.key.startswith("kinsa") and not st["error"]:
             state = "pulled today" if st["up_to_date"] else "due (daily feed)"
-        rows.append((s.key, state, _ago(st["remote_updated"]) if s.key != "kinsa" else "-",
+        rows.append((s.key, state, _ago(st["remote_updated"]) if not s.key.startswith("kinsa") else "-",
                      st["local_snapshot"] or "-", str(st["n_snapshots"]),
                      st["error"] or st["remote_detail"]))
     hdr = ("source", "status", "remote updated", "local snapshot", "#snap", "detail")
@@ -76,9 +101,11 @@ def cmd_status(args) -> int:
 
 def cmd_update(args) -> int:
     failed = []
-    for s in pick(args.sources):
+    for s in pick(args.sources, prof(args), pulling=True):
         try:
             s.update(force=args.force)
+        except NotConfigured as e:
+            log(f"[{s.key}] skipped: not configured ({e})")
         except Exception as e:
             log(f"[{s.key}] update FAILED: {type(e).__name__}: {e}")
             failed.append(s.key)
@@ -89,13 +116,13 @@ def cmd_update(args) -> int:
 
 def cmd_harmonize(args) -> int:
     from fludash.harmonize import harmonize
-    harmonize(all_sources())            # always every source, so the table stays complete
+    harmonize(all_sources(prof(args)), profile=prof(args))   # every source of the profile, so the table stays complete
     return 0
 
 
 def cmd_dashboard(args) -> int:
     from fludash.dashboard import build
-    build(public=args.public, out=args.out)
+    build(public=args.public, out=args.out, profile=prof(args))
     return 0
 
 
@@ -116,6 +143,10 @@ def main(argv=None) -> int:
                           ("run", cmd_run, "update + harmonize + dashboard")]:
         p = sub.add_parser(name, help=hlp)
         p.set_defaults(fn=fn)
+        g = p.add_mutually_exclusive_group()
+        g.add_argument("--va-only", action="store_true",
+                       help="the Virginia dashboard: only its sources, data/va/harmonized/, dashboard/va/")
+        g.add_argument("--profile", choices=["national", "va"], help="which dashboard (default national)")
         if name in ("status", "update", "run"):
             p.add_argument("-s", "--sources", help="comma-separated subset, e.g. nssp,ilinet")
         if name in ("update", "run"):
@@ -123,8 +154,8 @@ def main(argv=None) -> int:
         if name in ("dashboard", "run"):
             p.add_argument("--public", action="store_true",
                            help="leave out licensed sources (Kinsa) for sharing outside the team")
-            p.add_argument("--out", help="output HTML path (default dashboard/index.html, "
-                                         "or dashboard/index-public.html with --public)")
+            p.add_argument("--out", help="output HTML path (default dashboard/[va/]index.html, "
+                                         "or index-public.html with --public)")
     args = ap.parse_args(argv)
     return args.fn(args)
 

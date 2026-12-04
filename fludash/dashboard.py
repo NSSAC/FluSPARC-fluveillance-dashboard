@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from .common import HARMONIZED, ROOT, locations, log
+from .common import HARMONIZED, log
+from .geo import profile as get_profile
 
 HERE = Path(__file__).resolve().parent
 TEMPLATE = HERE / "dashboard_template.html"
@@ -149,7 +150,10 @@ def scores_payload(keep: set, baseline: str | None) -> dict | None:
     return {"h": hs, "baseline": baseline, "data": data}
 
 
-def payload(public: bool = False, since: str = DEFAULT_SINCE) -> dict:
+def payload(public: bool = False, since: str = DEFAULT_SINCE, profile=None) -> dict:
+    global HARMONIZED                         # the loaders above read the profile's harmonized folder
+    prof = get_profile(profile) if not hasattr(profile, "harmonized") else profile
+    HARMONIZED = prof.harmonized
     df = load_harmonized()
     manifest = json.loads((HARMONIZED / "manifest.json").read_text())
     cat = pd.read_csv(HARMONIZED / "signals.csv")
@@ -180,11 +184,14 @@ def payload(public: bool = False, since: str = DEFAULT_SINCE) -> dict:
     vintages = vintage_payload(keep, t0)
     scores = scores_payload(keep, base)
 
-    loc = locations()
+    loc = prof.locations()
     present = set(df["abbr"].dropna())
-    locs = [{"code": r.abbreviation, "name": "United States" if r.abbreviation == "US" else
-             r.location_name} for r in loc.itertuples() if r.abbreviation in present]
-    locs = sorted(locs, key=lambda d: (d["code"] != "US", d["code"]))
+    default = prof.geo["default"]
+    locs = [{"code": r.abbr, "name": "United States" if r.abbr == "US" else r.location_name,
+             "kind": r.kind, "parent": r.parent if isinstance(r.parent, str) else None}
+            for r in loc.itertuples() if r.abbr in present]
+    if prof.key == "national":
+        locs = sorted(locs, key=lambda d: (d["code"] != default, d["code"]))
 
     sources = []
     for slot, s in enumerate(srcs):
@@ -200,7 +207,12 @@ def payload(public: bool = False, since: str = DEFAULT_SINCE) -> dict:
                          "description": r.description, "default": bool(r.default),
                          "last_week": last.get(f"{s['key']}.{r.signal}")}
                         for r in sigs.itertuples() if f"{s['key']}.{r.signal}" in last]})
-    return {"generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
+        if not sources[-1]["signals"]:            # configured but no data yet (e.g. VA forecasts)
+            sources.pop()
+    for k, src in enumerate(sources):           # colour slots follow the cards actually shown
+        src["slot"] = k
+    return {"profile": prof.key, "title": prof.title, "geo": prof.geo, "defaults": prof.defaults,
+            "generated": dt.datetime.now().strftime("%Y-%m-%d %H:%M"),
             "harmonized_at": manifest.get("built_at"), "public": public,
             "t0": f"{t0:%Y-%m-%d}", "nweeks": int((t1 - t0).days // 7 + 1),
             "data_through": f"{t1:%Y-%m-%d}", "locations": locs, "sources": sources,
@@ -215,13 +227,17 @@ def _img(name: str, tag: str) -> str:
     return tag.format("data:image/png;base64," + base64.b64encode(f.read_bytes()).decode())
 
 
-def build(public: bool = False, out: str | None = None, since: str = DEFAULT_SINCE) -> Path:
-    data = payload(public=public, since=since)
-    out = Path(out) if out else ROOT / "dashboard" / ("index-public.html" if public else "index.html")
+def build(public: bool = False, out: str | None = None, since: str = DEFAULT_SINCE, profile=None) -> Path:
+    prof = get_profile(profile) if not hasattr(profile, "harmonized") else profile
+    data = payload(public=public, since=since, profile=prof)
+    out = Path(out) if out else prof.dashboard_dir / ("index-public.html" if public else "index.html")
     out.parent.mkdir(parents=True, exist_ok=True)
     html = TEMPLATE.read_text()
     js = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
     plotly = PLOTLY.read_text().replace("</script", "<\\/script")
+    t = data["title"].replace("&", "&amp;").replace("<", "&lt;")
+    html = html.replace("<title>Fluveillance Dashboard</title>", f"<title>{t}</title>", 1)
+    html = html.replace("<span>Fluveillance Dashboard</span>", f"<span>{t}</span>", 1)
     html = html.replace("/*__PLOTLY__*/", plotly, 1).replace("/*__DATA__*/null", js, 1)
     html = html.replace("<!--__LOGO__-->", _img("logo-header.png", '<img class="logo" src="{}" alt="FluSPARC" height="32">'), 1)
     html = html.replace("<!--__ICON__-->", _img("favicon.png", '<link rel="icon" type="image/png" href="{}">'), 1)

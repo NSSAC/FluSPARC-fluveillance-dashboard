@@ -163,6 +163,10 @@ class Remote:
     detail: str = ""
 
 
+class NotConfigured(RuntimeError):
+    """A source that needs settings (a path, credentials) it does not have yet: skipped quietly."""
+
+
 @dataclass
 class Snapshot:
     name: str
@@ -188,6 +192,7 @@ class Source:
                             # returns signal, reference_date, target_end_date, horizon, location,
                             # quantile, value, snapshot -> data/harmonized/forecasts.*)
     target = None           # forecasts: the observed "<source>.<signal>" they predict
+    shares_raw_with = None  # key of the source whose download this one reads (only that one pulls)
     baseline = None         # forecasts: the signal key other forecasts are scored against (FluSight ensemble)
     signals: list[Signal] = []
     args = None             # argparse namespace when run as a script; None inside the pipeline
