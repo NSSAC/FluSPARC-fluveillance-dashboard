@@ -266,7 +266,7 @@ summary { cursor: pointer; font-weight: 650; }
       </div>
       <div class="ev-foot">
         <p><sup>1</sup> <b>WIS, the weighted interval score,</b> measures how good a forecast turned out once the true value is known.
-          Lower is better, and it is in the units of the data (admissions per week), so it is larger in big states and at the peak.
+          Lower is better, and it is in the units of the data (<span id="evunit">admissions per week</span>), so it is larger in big <span id="evplaces">states</span> and at the peak.
           A forecast gives a median and a set of prediction intervals (here 11 of them: 10%, 20%, &hellip;, 90%, 95% and 98%).
           Each interval is charged its <i>width</i> (the price of being vague) plus, when the observed value falls outside it, a
           <i>miss penalty</i> that grows with how far outside it fell and with the interval's confidence. WIS is a weighted
@@ -275,10 +275,11 @@ summary { cursor: pointer; font-weight: 650; }
           In symbols, for observed value <i>y</i>, median <i>m</i> and intervals [<i>l<sub>k</sub></i>, <i>u<sub>k</sub></i>] at levels 1&minus;&alpha;<sub>k</sub>:
           WIS = [&frac12;|<i>y</i>&minus;<i>m</i>| + &Sigma;<sub>k</sub> (&alpha;<sub>k</sub>/2)&middot;IS<sub>k</sub>] / (K + &frac12;), with
           IS<sub>k</sub> = (<i>u<sub>k</sub></i>&minus;<i>l<sub>k</sub></i>) + (2/&alpha;<sub>k</sub>)&middot;(<i>l<sub>k</sub></i>&minus;<i>y</i>)<sub>+</sub> + (2/&alpha;<sub>k</sub>)&middot;(<i>y</i>&minus;<i>u<sub>k</sub></i>)<sub>+</sub> and K = 11.</p>
-        <p><b>Relative WIS and the baseline.</b> Because WIS depends on the size of the epidemic, each model is compared with the
+        <p id="evbase"><b>Relative WIS and the baseline.</b> Because WIS depends on the size of the epidemic, each model is compared with the
           <b>FluSight ensemble</b> (CDC's combination of all models submitted to the FluSight forecast hub), drawn as the dotted line:
           relative WIS = the model's total WIS &divide; the ensemble's total WIS over the same forecasts (location, reference dates, horizons).
-          Below 1&times; the model beat the ensemble; above 1&times; it did worse. Scores use the latest, fully revised NHSN data,
+          Below 1&times; the model beat the ensemble; above 1&times; it did worse.</p>
+        <p>Scores use the latest, fully revised <span id="evdata">NHSN data</span>,
           not the data available when the forecast was made. Horizon h is the week ending h weeks after the reference date
           (h0 = the week after the last reported week).</p>
       </div>
@@ -1260,6 +1261,11 @@ function renderScores(fcSel) {
     return {type: "scatter", mode: "lines", x: X, y: Y, line: {color: bcol, width: 2.2, dash: "dot"}, name: name,
             hovertemplate: hov + "<extra></extra>"};
   }
+  var tg = tgt && SIG[tgt];         // footnote: the target's unit and source; the baseline paragraph only with a baseline
+  $("evunit").textContent = tg ? tg.unit.toLowerCase() : "admissions per week";
+  $("evplaces").textContent = GMODES ? "regions" : "states";
+  $("evdata").textContent = tg ? tg.src.label + " data (" + tg.label + ")" : "data";
+  $("evbase").hidden = !base;
   $("evsub").textContent = locName(S.loc) + " · " + models.map(function (sid) { return SIG[sid].label; }).join(", ") +
     (bsc ? " vs " + bg.label + " (dotted)" : "");
 

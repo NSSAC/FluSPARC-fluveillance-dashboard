@@ -60,12 +60,13 @@ FAC = [("all", "ED+UC", "emergency department and urgent care"), ("ed", "ED", "e
 def _signals(short: str, long: str):
     pct = [Signal(f"{f}_pct", f"{short} {lab} %", PCT,
                   f"Percent of {where} visits with {long} diagnosed." +
-                  (" Combined from VDH's ED and UC counts." if f == "all" else ""), default=(f == "all"))
+                  (" Combined from VDH's ED and UC counts." if f == "all" else ""))
            for f, lab, where in FAC]
     vis = [Signal(f"{f}_visits", f"{short} {lab} visits", "Visits per week",
-                  f"{where.capitalize()} visits with {long} diagnosed (suppressed small counts estimated from the percent).")
+                  f"{where.capitalize()} visits with {long} diagnosed (suppressed small counts estimated from the percent)."
+                  + (" What the VA FluX forecasts predict." if f == "all" and short == "Flu" else ""), default=(f == "all"))
            for f, lab, where in FAC]
-    return pct + vis
+    return vis + pct                    # visits first: the default (and the forecasts' target) gets the solid line
 
 
 class VAFlu(Source):

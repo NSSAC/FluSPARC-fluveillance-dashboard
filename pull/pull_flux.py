@@ -65,6 +65,8 @@ class FluX(Source):
     cadence = "weekly (Wednesday)"
     kind = "forecast"
     target = "flusight.nhsn_flu_admissions"     # the observed signal these forecasts predict
+    # where the forecasts live (pull_va_flux.py reuses this class with its own repository)
+    repo_url, branch, model_map, target_name, default_models = REPO, BRANCH, MODELS, TARGET, "mean-ensemble"
     signals = [
         Signal("mean_ensemble", "FluX mean ensemble", UNIT,
                "output/mean-ensemble: mean of the FluX component models' quantiles.", default=True),
@@ -78,7 +80,7 @@ class FluX(Source):
 
     def add_arguments(self, ap):
         ap.add_argument("--models", help="comma-separated FluX output folders "
-                        f"(default mean-ensemble; known: {', '.join(MODELS)})")
+                        f"(default {self.default_models}; known: {', '.join(self.model_map)})")
 
     # -- local clone ------------------------------------------------------------------------
     @property
@@ -86,33 +88,33 @@ class FluX(Source):
         return self.raw_dir / "_repo"
 
     def models(self):
-        m = self.opt("models", "mean-ensemble")
+        m = self.opt("models", self.default_models)
         m = m.split(",") if isinstance(m, str) else list(m)
-        bad = [x for x in m if x not in MODELS]
+        bad = [x for x in m if x not in self.model_map]
         if bad:
-            raise ValueError(f"unknown FluX model(s) {bad}; known: {list(MODELS)}")
+            raise ValueError(f"unknown FluX model(s) {bad}; known: {list(self.model_map)}")
         return m
 
     def sync(self):
         """Clone once (no file contents), then fetch the latest commit of the branch."""
-        url = self.opt("repo", REPO)
+        url, br = self.opt("repo", self.repo_url), self.branch
         if not (self.repo / "HEAD").exists():
             self.repo.parent.mkdir(parents=True, exist_ok=True)
-            log(f"[flux] cloning {url} (blobless, depth 1) into {self.repo}")
+            log(f"[{self.key}] cloning {url} (blobless, depth 1) into {self.repo}")
             git("clone", "--bare", "--filter=blob:none", "--depth", "1", "--single-branch",
-                "--branch", BRANCH, url, str(self.repo))
+                "--branch", br, url, str(self.repo))
             git("config", "gc.auto", "0", cwd=self.repo)
         else:
             git("fetch", "--quiet", "--depth", "1", "--filter=blob:none", url,
-                f"+{BRANCH}:{BRANCH}", cwd=self.repo)
-        sha, when = git("log", "-1", "--format=%H %cI", BRANCH, cwd=self.repo).split()
+                f"+{br}:{br}", cwd=self.repo)
+        sha, when = git("log", "-1", "--format=%H %cI", br, cwd=self.repo).split()
         return sha, when
 
     def listing(self) -> dict:
         """{'<model>/<file>.csv': blob id} for the selected models at the fetched commit."""
         out = {}
         for m in self.models():
-            txt = git("ls-tree", "-r", BRANCH, "--", f"output/{m}/format_quant/", cwd=self.repo)
+            txt = git("ls-tree", "-r", self.branch, "--", f"output/{m}/format_quant/", cwd=self.repo)
             for line in txt.splitlines():
                 meta, path = line.split("\t", 1)
                 name = path.rsplit("/", 1)[-1]
@@ -127,10 +129,11 @@ class FluX(Source):
         sha, when = self.sync()
         trees = []
         for m in self.models():
-            t = git("rev-parse", f"{BRANCH}:output/{m}/format_quant", cwd=self.repo).strip()
+            t = git("rev-parse", f"{self.branch}:output/{m}/format_quant", cwd=self.repo).strip()
             trees.append(f"{m}@{t[:12]}")
+        name = self.repo_url.split(":")[-1].removesuffix(".git")
         return Remote(version=" ".join(trees), updated=when,
-                      detail=f"NSSAC/FluX-forecasting@{sha[:8]} ({', '.join(self.models())})")
+                      detail=f"{name}@{sha[:8]} ({', '.join(self.models())})")
 
     def fetch(self, snap_dir, remote):
         now = self.listing()
@@ -144,25 +147,32 @@ class FluX(Source):
             data = git("cat-file", "blob", b, cwd=self.repo, binary=True)
             with gzip.open(dest, "wb", compresslevel=6) as fh:
                 fh.write(data)
-        log(f"[flux] {len(new)} new or changed forecast file(s) of {len(now)}")
+        log(f"[{self.key}] {len(new)} new or changed forecast file(s) of {len(now)}")
         return {"blobs": {**prev, **now}, "stored": sorted(new), "models": self.models()}
 
-    def harmonize(self, snapshots):
-        files = {}                                 # newest snapshot wins per file
+    def forecast_files(self, snapshots):
+        """{'<model>/<file>': (snapshot name, path)}; the newest snapshot wins per file."""
+        files = {}
         for s in snapshots:
             for f in s.path.glob("*/*.csv.gz"):
                 files[f"{f.parent.name}/{f.name}"] = (s.name, f)
+        return files
+
+    def locate(self, loc: pd.Series) -> pd.Series:
+        return to_location(loc)
+
+    def harmonize(self, snapshots):
         parts = []
-        for rel, (snap, f) in sorted(files.items()):
+        for rel, (snap, f) in sorted(self.forecast_files(snapshots).items()):
             model = f.parent.name
-            if model not in MODELS:
+            if model not in self.model_map:
                 continue
             d = pd.read_csv(f, dtype={"location": str})
-            d = d[(d["target"] == TARGET) & (d["output_type"] == "quantile")]
+            d = d[(d["target"] == self.target_name) & (d["output_type"] == "quantile")]
             parts.append(pd.DataFrame({
-                "signal": MODELS[model], "reference_date": d["reference_date"],
+                "signal": self.model_map[model], "reference_date": d["reference_date"],
                 "target_end_date": d["target_end_date"], "horizon": d["horizon"].astype(int),
-                "location": to_location(d["location"]),
+                "location": self.locate(d["location"]),
                 "quantile": d["output_type_id"].astype(float).round(4),
                 "value": d["value"].astype(float), "snapshot": snap}))
         if not parts:

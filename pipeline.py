@@ -13,9 +13,9 @@
                                               # sources, data/va/harmonized/ and dashboard/va/)
 
 National sources: flusight nhsn_hrd nssp ilinet flusurv kinsa flux flusight_models
-Virginia sources: va_flu va_covid va_rsv va_resp (one download) kinsa_va va_forecasts
+Virginia sources: va_flu va_covid va_rsv va_resp (one download) kinsa_va va_flux
 Each also runs alone: pull/pull_<name>.py. A failing source (network, credentials) is reported and
-skipped; the rest still run. A source that is not configured yet (va_forecasts) is skipped quietly.
+skipped; the rest still run. A source that is not configured yet is skipped quietly.
 """
 from __future__ import annotations
 

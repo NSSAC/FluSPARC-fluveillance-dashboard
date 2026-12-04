@@ -8,7 +8,7 @@ national source or rewrites a national file, and the reverse.
 | | national | Virginia |
 |---|---|---|
 | commands | `pipeline.py run` | `pipeline.py run --va-only` |
-| sources | `flusight`, `nhsn_hrd`, `nssp`, `ilinet`, `flusurv`, `kinsa`, `flux`, `flusight_models` | `va_flu`, `va_covid`, `va_rsv`, `va_resp` (one download), `kinsa_va`, `va_forecasts` |
+| sources | `flusight`, `nhsn_hrd`, `nssp`, `ilinet`, `flusurv`, `kinsa`, `flux`, `flusight_models` | `va_flu`, `va_covid`, `va_rsv`, `va_resp` (one download), `kinsa_va`, `va_flux` |
 | harmonized | `data/harmonized/` | `data/va/harmonized/` |
 | pages | `dashboard/index.html`, `index-public.html` | `dashboard/va/index.html`, `index-public.html` |
 | publish | `./publish_pages.sh` → `index.html` | `./publish_pages.sh --va` → `va/index.html` |
@@ -64,22 +64,29 @@ so a VA update takes seconds instead of the ~13-minute 50-region pull. History b
 the team's Kinsa store (`data/raw/kinsa/_store`, read only). Statewide only for now: it shows on the
 *Virginia* location; districts and regions say "not reported".
 
-### VA forecasts (`va_forecasts`, not configured yet)
+### FluX forecasts for Virginia (`va_flux`, private build only for now)
 
-A placeholder for the Virginia regional forecasts. Once they have a folder (or a git clone), add to
-`config.json`:
+UVA's FluX forecasts for VDH, from the private repository
+[NSSAC/VDH-FluX-forecasting](https://github.com/NSSAC/VDH-FluX-forecasting) (`output/<model>/format_quant/`,
+FluSight hub quantile format). Two signals: **FluX mean ensemble** (the default on a first visit, with
+*Flu ED+UC visits*) and **FluX median ensemble**. They forecast **ED + urgent care visits diagnosed with
+influenza per week** (`va_flu.all_visits`) for the five **health regions and Virginia**, not districts. The
+dashboard draws them on that series, at the week before the reference date through 3 weeks after, and
+scores them against it (WIS; no baseline model, so no relative WIS). The pull works like the national FluX
+one (blobless clone in `data/raw/va_flux/_repo`, only new or changed files stored).
 
-```json
-"va_forecasts": {"path": "/project/.../va-forecasts/output", "pattern": "*.csv",
-                 "target": "va_flu.all_pct", "target_name": null, "models": null, "label": "VA forecasts"}
-```
-
-`target` is the observed signal the forecasts predict; it sets their axis and is what they are scored
-against. Expected format: FluSight hub quantile CSVs (`reference_date`, `target_end_date` and/or
-`horizon`, `location`, `output_type`, `output_type_id`, `value`), one model per sub-folder.
-`location` may be a dashboard code (`VA`, `CEN`, `FFX`, ...), a VDH district or region name in any
-known spelling, or "Virginia". Until it is configured, `status` shows *not configured* and `update`
-skips it quietly. `harmonize()` will probably need a small adjustment once the real files exist.
+* The files' `target` column says "wk inc flu hosp", but the values are ED+UC flu visits.
+* **The forecasts are on a doubled scale.** The forecasters' truth series sums every row of VDH's file within
+  a region: the district rows *and* VDH's region-total row, so every visit is counted twice. Checked on
+  all 15 reference dates (2025-11-15 to 2026-02-21): the nowcasts (h = −1 medians) are 0.99× that doubled
+  series and 1.97× the real ED+UC counts, in every region; the median ensemble is at 1.93–2.00× on every
+  date. `pull_va_flux.py` therefore checks each reference date (median over models and locations of
+  nowcast / observed ED+UC visits) and divides by 2 when the ratio is nearer 2 than 1. Once the
+  forecasters fix their truth data, new dates come out near 1 and are left alone. To force a factor:
+  `config.json` `{"va_flux": {"scale": 0.5}}` (1 = as published).
+* Older files in the same folders are US state forecasts (to 2025-05); those rows are dropped.
+* **Public build:** left out (badge *internal*), because the repository is private. To publish them with
+  the public VA page: `config.json` `{"va_flux": {"public": true}}`.
 
 ## Geography
 

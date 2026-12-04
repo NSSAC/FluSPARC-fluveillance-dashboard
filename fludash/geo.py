@@ -145,10 +145,10 @@ NATIONAL = Profile(
 
 VA = Profile(
     key="va",
-    modules=["pull_va_resp", "pull_kinsa_va", "pull_va_forecasts"],
+    modules=["pull_va_resp", "pull_kinsa_va", "pull_va_flux"],
     harmonized=DATA / "va" / "harmonized", dashboard_dir=ROOT / "dashboard" / "va",
     title="Fluveillance Dashboard · Virginia",
-    defaults=["kinsa_va.ccf_pct_ill", "va_flu.ed_pct", "va_flu.uc_pct", "va_flu.all_pct"],   # the map follows the last
+    defaults=["va_flu.all_visits", "va_flux.mean_ensemble"],   # the map follows the last observed signal
     geo={"name": "Virginia", "default": "VA",
          **_va_hexgrid(),
          "modes": [["district", "Health districts"], ["region", "Health regions"]],

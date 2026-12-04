@@ -246,8 +246,8 @@ It builds `dashboard/index-public.html`, refuses to publish licensed data, and p
 ## Virginia dashboard
 
 A separate dashboard for Virginia's 35 VDH health districts, 5 health regions and the state. It uses
-VDH's ED and urgent-care visits (and both combined), Kinsa for Virginia (private build only) and,
-once configured, VA forecasts. Add `--va-only` to any command and only the Virginia sources and
+VDH's ED and urgent-care visits (and both combined), Kinsa for Virginia (private build only) and
+UVA's FluX forecasts for Virginia's health regions. Add `--va-only` to any command and only the Virginia sources and
 outputs are touched (`data/va/harmonized/`, `dashboard/va/`):
 
 ```bash
