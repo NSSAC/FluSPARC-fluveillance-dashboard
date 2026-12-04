@@ -6,5 +6,5 @@
   "nhsn_hrd": {"dataset": "mpgq-jmmr"},
   "nssp": {"with_counties": false},
   "kinsa": {"overlap": 28},
-  "va_forecasts": {"path": null, "pattern": "*.csv", "target": "va_all.flu_pct", "target_name": null, "models": null, "label": "VA forecasts"}
+  "va_forecasts": {"path": null, "pattern": "*.csv", "target": "va_flu.all_pct", "target_name": null, "models": null, "label": "VA forecasts"}
 }

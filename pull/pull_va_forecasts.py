@@ -7,7 +7,7 @@ in config.json and it is picked up by `pipeline.py run --va-only`; until then it
     "va_forecasts": {
         "path": "/project/.../va-forecasts/output",   # folder searched recursively
         "pattern": "*.csv",                            # file name pattern
-        "target": "va_all.flu_pct",                    # the observed signal the forecasts predict
+        "target": "va_flu.all_pct",                    # the observed signal the forecasts predict
         "target_name": null,                           # keep only rows whose `target` column equals this
         "models": null,                                # model folder/file prefixes to keep (null = all)
         "label": "VA forecasts"
@@ -56,7 +56,7 @@ class VAForecasts(Source):
     homepage = ""
     cadence = "weekly"
     kind = "forecast"
-    target = _cfg().get("target", "va_all.flu_pct")
+    target = _cfg().get("target", "va_flu.all_pct")
     signals = [Signal(_slug(m), m, "", f"model {m}") for m in (_cfg().get("models") or [])] or \
         [Signal("model", "VA forecast", "", "forecast model")]
 

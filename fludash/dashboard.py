@@ -188,7 +188,8 @@ def payload(public: bool = False, since: str = DEFAULT_SINCE, profile=None) -> d
     present = set(df["abbr"].dropna())
     default = prof.geo["default"]
     locs = [{"code": r.abbr, "name": "United States" if r.abbr == "US" else r.location_name,
-             "kind": r.kind, "parent": r.parent if isinstance(r.parent, str) else None}
+             "kind": r.kind, "parent": r.parent if isinstance(r.parent, str) else None,
+             "full": r.full if isinstance(getattr(r, "full", None), str) else None}
             for r in loc.itertuples() if r.abbr in present]
     if prof.key == "national":
         locs = sorted(locs, key=lambda d: (d["code"] != default, d["code"]))

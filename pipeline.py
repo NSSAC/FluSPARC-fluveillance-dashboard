@@ -13,7 +13,7 @@
                                               # sources, data/va/harmonized/ and dashboard/va/)
 
 National sources: flusight nhsn_hrd nssp ilinet flusurv kinsa flux flusight_models
-Virginia sources: va_ed va_uc va_all (one download) kinsa_va va_forecasts
+Virginia sources: va_flu va_covid va_rsv va_resp (one download) kinsa_va va_forecasts
 Each also runs alone: pull/pull_<name>.py. A failing source (network, credentials) is reported and
 skipped; the rest still run. A source that is not configured yet (va_forecasts) is skipped quietly.
 """
@@ -35,7 +35,7 @@ def prof(args):
 
 def pick(names: str | None, profile: str = "national", pulling: bool = False):
     """Sources of the profile (or the named subset). pulling: drop sources that only read another
-    source's download (va_uc, va_all read va_ed's), keeping one puller per download."""
+    source's download (va_covid, va_rsv, va_resp read va_flu's), keeping one puller per download."""
     srcs = all_sources(profile)
     if pulling:
         lead = {s.key: s for s in srcs}

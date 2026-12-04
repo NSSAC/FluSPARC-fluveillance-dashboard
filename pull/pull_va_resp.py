@@ -9,13 +9,16 @@ Remote : data.virginia.gov dataset "detailed-emergency-department-visits-public-
          A row whose district equals its region is the region total. "Out of State" is dropped.
          Small counts are suppressed ("*"); the percentages are still given.
 Version: the CSV resource's last_modified time on the portal (updated weekly, Tuesday/Wednesday).
-Local  : data/raw/va_ed/<date>/va_resp_weekly.csv.gz
+Local  : data/raw/vdh_resp/<date>/va_resp_weekly.csv.gz
 
-Three dashboard sources come out of the one download (they share data/raw/va_ed):
-    va_ed   emergency departments      (VDH's published percentages)
-    va_uc   urgent care centers        (VDH's published percentages)
-    va_all  ED + urgent care combined  (computed, see below)
-and the statewide "VA" location (computed from the five regions).
+Four dashboard sources (cards), one per disease, come out of the one download:
+    va_flu    influenza
+    va_covid  COVID-19
+    va_rsv    RSV
+    va_resp   COVID-19, influenza or RSV (VDH's "combined")
+each with % of visits and visits per week for ED + urgent care (computed, see below), emergency
+departments and urgent care (as VDH publishes them). The statewide "VA" location is computed from
+the five regions. va_flu does the download; the others read it.
 
 Combining: the file has no visit totals, but each (count, percent) pair gives one:
 total visits = count / percent x 100. The pair with the largest percent is used (smallest rounding
@@ -50,33 +53,36 @@ FACILITY = {"Emergency Department": "ed", "Urgent Care": "uc"}
 PCT = "% of visits"
 
 
-def _signals(where: str, default_flu: bool = True):
-    return [
-        Signal("flu_pct", f"{where} influenza %", PCT,
-               f"Percent of {where} visits with influenza diagnosed.", default=default_flu),
-        Signal("covid_pct", f"{where} COVID-19 %", PCT, f"Percent of {where} visits with COVID-19 diagnosed."),
-        Signal("rsv_pct", f"{where} RSV %", PCT, f"Percent of {where} visits with RSV diagnosed."),
-        Signal("resp_pct", f"{where} COVID+flu+RSV %", PCT,
-               f"Percent of {where} visits with COVID-19, influenza or RSV diagnosed (VDH 'combined')."),
-        Signal("flu_visits", f"{where} influenza visits", "Visits per week",
-               f"{where} visits with influenza diagnosed (suppressed small counts estimated from the percent)."),
-    ]
+FAC = [("all", "ED+UC", "emergency department and urgent care"), ("ed", "ED", "emergency department"),
+       ("uc", "UC", "urgent care")]
 
 
-class VAResp(Source):
-    """Emergency departments; does the download for all three."""
-    key = "va_ed"
-    facility = "ed"
-    label = "VDH ED visits"
-    description = ("Virginia Department of Health: % of emergency department visits diagnosed with influenza, "
-                   "COVID-19 or RSV, by patient health district and region (NSSP-based, data.virginia.gov).")
+def _signals(short: str, long: str):
+    pct = [Signal(f"{f}_pct", f"{short} {lab} %", PCT,
+                  f"Percent of {where} visits with {long} diagnosed." +
+                  (" Combined from VDH's ED and UC counts." if f == "all" else ""), default=(f == "all"))
+           for f, lab, where in FAC]
+    vis = [Signal(f"{f}_visits", f"{short} {lab} visits", "Visits per week",
+                  f"{where.capitalize()} visits with {long} diagnosed (suppressed small counts estimated from the percent).")
+           for f, lab, where in FAC]
+    return pct + vis
+
+
+class VAFlu(Source):
+    """Influenza; does the download for all four."""
+    key = "va_flu"
+    pathogen = "flu"
+    label = "Influenza · VDH visits"
+    description = ("Virginia Department of Health: % of emergency department (ED) and urgent care (UC) visits diagnosed "
+                   "with influenza, by patient health district and region (NSSP-based, data.virginia.gov). "
+                   "ED+UC is computed from VDH's counts.")
     homepage = f"{PORTAL}/dataset/{DATASET}"
     cadence = "weekly (Tuesday)"
-    signals = _signals("ED")
+    signals = _signals("Flu", "influenza")
 
     @property
     def raw_dir(self) -> Path:
-        return RAW / "va_ed"
+        return RAW / "vdh_resp"
 
     def remote(self) -> Remote:
         pkg = http_json(f"{PORTAL}/api/3/action/package_show", params={"id": DATASET}, timeout=60)["result"]
@@ -91,33 +97,36 @@ class VAResp(Source):
         with gzip.open(snap_dir / FILE, "wb", compresslevel=6) as fh:
             fh.write(data)
         n = data.count(b"\n") - 1
-        log(f"[va_ed] {n:,} rows, {len(data) / 1e6:.1f} MB")
+        log(f"[{self.key}] {n:,} rows, {len(data) / 1e6:.1f} MB")
         return {"url": url, "rows": n}
 
     def harmonize(self, snapshots):
         t = va_table(str(snapshots[-1].path / FILE))
-        t = t[t["facility"] == self.facility].drop(columns="facility")
-        return t.assign(snapshot=snapshots[-1].name)
+        part = t["signal"].str.split("_", n=1, expand=True)        # flu_pct -> flu, pct
+        mine = part[0] == self.pathogen
+        t = t[mine].assign(signal=t.loc[mine, "facility"] + "_" + part.loc[mine, 1])   # all_pct, ed_visits, ...
+        return t.drop(columns="facility").assign(snapshot=snapshots[-1].name)
 
 
-class VARespUC(VAResp):
-    key = "va_uc"
-    facility = "uc"
-    label = "VDH urgent care visits"
-    description = ("Virginia Department of Health: % of urgent care visits diagnosed with influenza, COVID-19 or "
-                   "RSV, by patient health district and region (NSSP-based, data.virginia.gov).")
-    signals = _signals("UC")
-    shares_raw_with = "va_ed"          # the download belongs to va_ed
+class VACovid(VAFlu):
+    key, pathogen, label = "va_covid", "covid", "COVID-19 · VDH visits"
+    description = VAFlu.description.replace("influenza", "COVID-19")
+    signals = _signals("COVID", "COVID-19")
+    shares_raw_with = "va_flu"          # the download belongs to va_flu
 
 
-class VARespAll(VAResp):
-    key = "va_all"
-    facility = "all"
-    label = "VDH ED + urgent care"
-    description = ("ED and urgent care visits combined: (ED count + UC count) / (ED visits + UC visits), with the "
-                   "visit totals recovered from VDH's counts and percentages.")
-    signals = _signals("ED+UC")
-    shares_raw_with = "va_ed"
+class VARSV(VAFlu):
+    key, pathogen, label = "va_rsv", "rsv", "RSV · VDH visits"
+    description = VAFlu.description.replace("influenza", "RSV")
+    signals = _signals("RSV", "RSV")
+    shares_raw_with = "va_flu"
+
+
+class VAResp(VAFlu):
+    key, pathogen, label = "va_resp", "resp", "COVID+flu+RSV · VDH visits"
+    description = VAFlu.description.replace("with influenza", "with COVID-19, influenza or RSV (VDH 'combined')")
+    signals = _signals("COVID+flu+RSV", "COVID-19, influenza or RSV")
+    shares_raw_with = "va_flu"
 
 
 def download_signed(url: str) -> bytes:
@@ -195,15 +204,15 @@ def va_table(path: str) -> pd.DataFrame:
     out = []
     for p in PATHOGENS:
         out.append(base[["date", "location", "facility"]].assign(signal=f"{p}_pct", value=base[f"p_{p}"]))
-    out.append(base[["date", "location", "facility"]].assign(signal="flu_visits", value=base["c_flu"]))
+        out.append(base[["date", "location", "facility"]].assign(signal=f"{p}_visits", value=base[f"c_{p}"]))
     t = pd.concat(out, ignore_index=True)
     t = t[np.isfinite(t["value"])]
     t["value"] = t["value"].round(3)
     return t.reset_index(drop=True)
 
 
-SOURCES = [VAResp, VARespUC, VARespAll]
-SOURCE = VAResp
+SOURCES = [VAFlu, VACovid, VARSV, VAResp]
+SOURCE = VAFlu
 
 if __name__ == "__main__":
-    sys.exit(VAResp().cli())
+    sys.exit(VAFlu().cli())

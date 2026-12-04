@@ -8,7 +8,7 @@ national source or rewrites a national file, and the reverse.
 | | national | Virginia |
 |---|---|---|
 | commands | `pipeline.py run` | `pipeline.py run --va-only` |
-| sources | `flusight`, `nhsn_hrd`, `nssp`, `ilinet`, `flusurv`, `kinsa`, `flux`, `flusight_models` | `va_ed`, `va_uc`, `va_all` (one download), `kinsa_va`, `va_forecasts` |
+| sources | `flusight`, `nhsn_hrd`, `nssp`, `ilinet`, `flusurv`, `kinsa`, `flux`, `flusight_models` | `va_flu`, `va_covid`, `va_rsv`, `va_resp` (one download), `kinsa_va`, `va_forecasts` |
 | harmonized | `data/harmonized/` | `data/va/harmonized/` |
 | pages | `dashboard/index.html`, `index-public.html` | `dashboard/va/index.html`, `index-public.html` |
 | publish | `./publish_pages.sh` → `index.html` | `./publish_pages.sh --va` → `va/index.html` |
@@ -29,7 +29,7 @@ python pipeline.py dashboard --va-only --public    # dashboard/va/index-public.h
 
 ## Sources
 
-### VDH ED and urgent care visits (`va_ed`, `va_uc`, `va_all`)
+### VDH ED and urgent care visits (`va_flu`, `va_covid`, `va_rsv`, `va_resp`)
 
 [Detailed Respiratory Emergency Department Visits Public Use Dataset](https://data.virginia.gov/dataset/detailed-emergency-department-visits-public-use-dataset)
 on data.virginia.gov (NSSP-based, published by VDH every Tuesday; weekly from 2020-01-04). One CSV
@@ -38,15 +38,16 @@ Care*): % of visits and counts diagnosed with influenza, COVID-19, RSV and any o
 is the patient's district; *Out of State* patients are left out. A row whose district equals its
 region is VDH's region total.
 
-One download becomes three source cards, each with flu %, COVID-19 %, RSV %, COVID+flu+RSV % and flu
-visits:
+One download becomes one card per disease: **Influenza**, **COVID-19**, **RSV** and **COVID+flu+RSV**
+(VDH's "combined"). Each card has % of visits and visits per week for:
 
-* **VDH ED visits** (`va_ed`) and **VDH urgent care visits** (`va_uc`): VDH's percentages as published.
-* **VDH ED + urgent care** (`va_all`): computed. The file has no visit totals, but each (count,
-  percent) pair gives one, total = count / percent × 100. The pair with the largest percent is used
-  (smallest rounding error; the four pairs agree within about 0.7%). Weeks where every pair is zero or
-  suppressed borrow the total from neighbouring weeks; a suppressed count ("*", small numbers) is filled
-  in as percent × total / 100. Then ED+UC % = (ED count + UC count) / (ED total + UC total) × 100.
+* **ED+UC** (`all_pct`, `all_visits`): emergency department and urgent care together, computed. The
+  file has no visit totals, but each (count, percent) pair gives one, total = count / percent × 100.
+  The pair with the largest percent is used (smallest rounding error; the four pairs agree within
+  about 0.7%). Weeks where every pair is zero or suppressed borrow the total from neighbouring weeks;
+  a suppressed count ("*", small numbers) is filled in as percent × total / 100. Then
+  ED+UC % = (ED count + UC count) / (ED total + UC total) × 100.
+* **ED** (`ed_pct`, `ed_visits`) and **UC** (`uc_pct`, `uc_visits`): VDH's percentages as published.
 * **Virginia** (the statewide location) is the same sums over the five regions.
 
 Check: the statewide ED flu % computed this way matches CDC's NSSP Virginia series on the national
@@ -70,7 +71,7 @@ A placeholder for the Virginia regional forecasts. Once they have a folder (or a
 
 ```json
 "va_forecasts": {"path": "/project/.../va-forecasts/output", "pattern": "*.csv",
-                 "target": "va_all.flu_pct", "target_name": null, "models": null, "label": "VA forecasts"}
+                 "target": "va_flu.all_pct", "target_name": null, "models": null, "label": "VA forecasts"}
 ```
 
 `target` is the observed signal the forecasts predict; it sets their axis and is what they are scored
@@ -82,18 +83,30 @@ skips it quietly. `harmonize()` will probably need a small adjustment once the r
 
 ## Geography
 
-* `fludash/geo.py`: district and region codes, names (as VDH's ED dataset spells them, plus aliases for
-  older names such as Thomas Jefferson → Blue Ridge), and the hex layout.
+* `fludash/geo.py`: district and region codes and names (as VDH's ED dataset spells them, plus aliases
+  for older names such as Thomas Jefferson → Blue Ridge).
 * `fludash/assets/va/localities.csv`: all 133 Virginia localities (95 counties, 38 cities): FIPS,
   locality, health district, health region, 2024 population (Census PEP). District membership is from
   VDH's *VDH-COVID-19-PublicUseDataset-Cases* (FIPS, locality, VDH health district); region from the
   ED dataset. All 133 FIPS and all 35 districts match across the three sources.
+* `fludash/assets/va/hexgrid.json`: the hex map, built by `fludash/assets/va/make_hexgrid.py`.
 
-**Hex map.** One hex per district, placed from the district centroids (VDH health district polygons on
-data.virginia.gov) and nudged by hand so neighbours stay neighbours. The *VA* hex (top left) is the
-state. *Map: Health districts | Health regions* switches the view: in the region view every district
-hex shows its region's value, region names sit over their districts, and a click selects the region.
-Shift+← → steps through VA and the districts, or VA and the regions.
+**Hex map.** A grid of about 150 small hexes laid over the state (Census generalized 1:500k county
+boundaries, land only), so the map keeps Virginia's shape. Each hex belongs to the district with the
+most land in it, so districts get space roughly in proportion to their area. The small city districts
+(Alexandria, Arlington, Norfolk, Portsmouth, Richmond, ...) would win no hex on area alone; each
+district first gets one "seed" hex where it has the most land (chosen for all districts together), so
+every district has at least one. The district code is written on its most central hex; white gaps
+mark district borders, wider gaps region borders. The separate *VA* hex (top left) is the state.
+
+*Map: Health districts | Health regions* switches the view: in the region view every hex shows its
+region's value, region names sit over their regions, and a click selects the region. The line under
+the map spells out what is selected (e.g. *Fairfax Health District (FFX) · Northern Health Region*;
+for a region, its districts). Shift+← → steps through VA and the districts, or VA and the regions.
+
+To change the layout (finer or coarser grid): `python fludash/assets/va/make_hexgrid.py --cols 26
+--preview /tmp/hex.png` (needs scipy, and Pillow for the preview; the county boundaries are downloaded
+once into `fludash/assets/va/.cache/`), then rebuild the dashboard.
 
 ## Kinsa by district and region (investigation)
 

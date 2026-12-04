@@ -38,37 +38,37 @@ US_HEX = {
 }
 
 # ----------------------------------------------------------------------------- Virginia
-# VDH health regions (code, name as VDH publishes it, map label, anchor district that carries the label)
+# VDH health regions (code, name as VDH publishes it, map label)
 VA_REGIONS = [
-    ("CEN", "Central Region", "Central", "RIC"),
-    ("EAS", "Eastern Region", "Eastern", "PEN"),
-    ("NOR", "Northern Region", "Northern", "FFX"),
-    ("NW", "Northwest Region", "Northwest", "RR"),
-    ("SW", "Southwest Region", "Southwest", "NRV"),
+    ("CEN", "Central Region", "Central"),
+    ("EAS", "Eastern Region", "Eastern"),
+    ("NOR", "Northern Region", "Northern"),
+    ("NW", "Northwest Region", "Northwest"),
+    ("SW", "Southwest Region", "Southwest"),
 ]
-# VDH health districts: code, name (as in the VDH ED dataset), region code, hex [row, col].
-# The layout follows the district centroids, nudged so neighbours stay neighbours.
+# VDH health districts: code, name (as in the VDH ED dataset), region code
 VA_DISTRICTS = [
-    ("CHF", "Chesterfield", "CEN", [3, 6]), ("CHK", "Chickahominy", "CEN", [2, 8]), ("CRA", "Crater", "CEN", [4, 7]),
-    ("HEN", "Henrico", "CEN", [3, 8]), ("PIE", "Piedmont", "CEN", [3, 5]), ("RIC", "Richmond", "CEN", [3, 7]),
-    ("SSD", "Southside", "CEN", [4, 5]),
-    ("CHS", "Chesapeake", "EAS", [5, 9]), ("ESH", "Eastern Shore", "EAS", [2, 11]), ("HAM", "Hampton", "EAS", [3, 10]),
-    ("NFK", "Norfolk", "EAS", [4, 10]), ("PEN", "Peninsula", "EAS", [3, 9]), ("PTS", "Portsmouth", "EAS", [4, 9]),
-    ("TRV", "Three Rivers", "EAS", [2, 9]), ("VB", "Virginia Beach", "EAS", [4, 11]),
-    ("WTW", "Western Tidewater", "EAS", [4, 8]),
-    ("ALX", "Alexandria", "NOR", [1, 9]), ("ARL", "Arlington", "NOR", [0, 10]), ("FFX", "Fairfax", "NOR", [0, 9]),
-    ("LDN", "Loudoun", "NOR", [0, 8]), ("PW", "Prince William", "NOR", [1, 8]),
-    ("BR", "Blue Ridge", "NW", [2, 6]), ("CSH", "Central Shenandoah", "NW", [1, 5]), ("LF", "Lord Fairfax", "NW", [0, 7]),
-    ("RAP", "Rappahannock", "NW", [1, 7]), ("RR", "Rappahannock Rapidan", "NW", [1, 6]),
-    ("ALG", "Alleghany", "SW", [2, 4]), ("CVA", "Central Virginia", "SW", [2, 5]), ("CP", "Cumberland Plateau", "SW", [3, 1]),
-    ("LNW", "Lenowisco", "SW", [3, 0]), ("MR", "Mount Rogers", "SW", [4, 2]), ("NRV", "New River", "SW", [3, 2]),
-    ("PD", "Pittsylvania-Danville", "SW", [4, 4]), ("ROA", "Roanoke", "SW", [3, 3]), ("WP", "West Piedmont", "SW", [4, 3]),
+    ("CHF", "Chesterfield", "CEN"), ("CHK", "Chickahominy", "CEN"), ("CRA", "Crater", "CEN"),
+    ("HEN", "Henrico", "CEN"), ("PIE", "Piedmont", "CEN"), ("RIC", "Richmond", "CEN"), ("SSD", "Southside", "CEN"),
+    ("CHS", "Chesapeake", "EAS"), ("ESH", "Eastern Shore", "EAS"), ("HAM", "Hampton", "EAS"), ("NFK", "Norfolk", "EAS"),
+    ("PEN", "Peninsula", "EAS"), ("PTS", "Portsmouth", "EAS"), ("TRV", "Three Rivers", "EAS"),
+    ("VB", "Virginia Beach", "EAS"), ("WTW", "Western Tidewater", "EAS"),
+    ("ALX", "Alexandria", "NOR"), ("ARL", "Arlington", "NOR"), ("FFX", "Fairfax", "NOR"), ("LDN", "Loudoun", "NOR"),
+    ("PW", "Prince William", "NOR"),
+    ("BR", "Blue Ridge", "NW"), ("CSH", "Central Shenandoah", "NW"), ("LF", "Lord Fairfax", "NW"),
+    ("RAP", "Rappahannock", "NW"), ("RR", "Rappahannock Rapidan", "NW"),
+    ("ALG", "Alleghany", "SW"), ("CVA", "Central Virginia", "SW"), ("CP", "Cumberland Plateau", "SW"),
+    ("LNW", "Lenowisco", "SW"), ("MR", "Mount Rogers", "SW"), ("NRV", "New River", "SW"),
+    ("PD", "Pittsylvania-Danville", "SW"), ("ROA", "Roanoke", "SW"), ("WP", "West Piedmont", "SW"),
 ]
 # other spellings seen in VDH files (older district names, slashes) -> the names above
 VA_ALIASES = {"Thomas Jefferson": "Blue Ridge", "Rappahannock Area": "Rappahannock",
               "Pittsylvania/Danville": "Pittsylvania-Danville", "Rappahannock/Rapidan": "Rappahannock Rapidan",
               "Roanoke City": "Roanoke", "Northern Shenandoah Valley": "Lord Fairfax"}
 VA_LOCALITIES = HERE / "assets" / "va" / "localities.csv"     # FIPS -> district, region, population (2024)
+# hex map: ~150 cells in the shape of the state, each owned by the district with most land in it
+# (built by fludash/assets/va/make_hexgrid.py from Census county boundaries)
+VA_HEXGRID = HERE / "assets" / "va" / "hexgrid.json"
 
 
 def va_code(name: str) -> str | None:
@@ -77,7 +77,7 @@ def va_code(name: str) -> str | None:
     for c, nm, *_ in VA_DISTRICTS:
         if nm.lower() == n.lower():
             return c
-    for c, nm, lab, _ in VA_REGIONS:
+    for c, nm, lab in VA_REGIONS:
         if n.lower() in (nm.lower(), lab.lower(), lab.lower() + " region"):
             return c
     if n.lower() in ("virginia", "va", "statewide"):
@@ -94,11 +94,21 @@ def va_localities() -> pd.DataFrame:
 
 
 def va_locations() -> pd.DataFrame:
-    rows = [{"location": "VA", "abbr": "VA", "location_name": "Virginia", "kind": "state", "parent": None}]
-    rows += [{"location": c, "abbr": c, "location_name": nm, "kind": "region", "parent": "VA"} for c, nm, *_ in VA_REGIONS]
-    rows += [{"location": c, "abbr": c, "location_name": nm + " HD", "kind": "district", "parent": r}
-             for c, nm, r, _ in VA_DISTRICTS]
+    rows = [{"location": "VA", "abbr": "VA", "location_name": "Virginia", "full": "Virginia (statewide)",
+             "kind": "state", "parent": None}]
+    rows += [{"location": c, "abbr": c, "location_name": nm, "full": f"{lab} Health Region", "kind": "region",
+              "parent": "VA"} for c, nm, lab in VA_REGIONS]
+    rows += [{"location": c, "abbr": c, "location_name": nm + " HD", "full": f"{nm} Health District", "kind": "district",
+              "parent": r} for c, nm, r in VA_DISTRICTS]
     return pd.DataFrame(rows)
+
+
+def _va_hexgrid() -> dict:
+    """cells [[row, col, code], ...] (several per district; "VA" = the statewide cell),
+    labels {district: [row, col]}, region_labels {region: [row, col]}."""
+    import json
+    g = json.loads(VA_HEXGRID.read_text())
+    return {"cells": g["cells"], "labels": g["labels"], "region_cells": g["region_labels"], "map_width": 600}
 
 
 # ----------------------------------------------------------------------------- profiles
@@ -138,12 +148,11 @@ VA = Profile(
     modules=["pull_va_resp", "pull_kinsa_va", "pull_va_forecasts"],
     harmonized=DATA / "va" / "harmonized", dashboard_dir=ROOT / "dashboard" / "va",
     title="Fluveillance Dashboard · Virginia",
-    defaults=["kinsa_va.ccf_pct_ill", "va_ed.flu_pct", "va_uc.flu_pct", "va_all.flu_pct"],   # the map follows the last
+    defaults=["kinsa_va.ccf_pct_ill", "va_flu.ed_pct", "va_flu.uc_pct", "va_flu.all_pct"],   # the map follows the last
     geo={"name": "Virginia", "default": "VA",
-         "hex": {"VA": [0, 0], **{c: rc for c, _, _, rc in VA_DISTRICTS}},
+         **_va_hexgrid(),
          "modes": [["district", "Health districts"], ["region", "Health regions"]],
-         "region_label": {c: lab for c, _, lab, _ in VA_REGIONS},
-         "region_anchor": {c: a for c, _, _, a in VA_REGIONS},
+         "region_label": {c: lab for c, _, lab in VA_REGIONS},
          "store": "fluveillance-va", "search": "district or region, e.g. Fairfax",
          "hint": "Click the map (VA = statewide) · Shift+← → steps through.", "unit": "district"},
 )
