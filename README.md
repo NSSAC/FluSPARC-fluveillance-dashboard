@@ -65,7 +65,7 @@ CDC's week-40 convention.
 |---|---|---|---|---|
 | `flusight` | **FluSight targets** | NHSN flu admissions (count, per 100k); NSSP flu ED % as FluSight scores it | GitHub `cdcepi/FluSight-forecast-hub` `target-data/` | Wed |
 | `nhsn_hrd` | **NHSN HRD** (preliminary) | flu admissions since 2020, pediatric admissions, % inpatient beds with flu, % hospitals reporting | data.cdc.gov `mpgq-jmmr` | Wed |
-| `nssp` | **NSSP ED visits** | % of ED visits for flu (raw, smoothed); % for any acute respiratory illness (ARI) | data.cdc.gov `rdmq-nq56`; ARI from Delphi V5 | Fri |
+| `nssp` | **NSSP ED visits** | % of ED visits for flu (raw, smoothed); % for any acute respiratory illness (ARI) | data.cdc.gov `rdmq-nq56`; ARI from Delphi V5 | Wed |
 | `ilinet` | **ILINet** | % ILI (states unweighted; US also weighted wILI) | Delphi Epidata V5 `fluview_ilinet` | Fri |
 | `flusurv` | **FluSurv-NET** | lab-confirmed flu hospitalization rate /100k (all ages; US also 65+, 0-4) | data.cdc.gov `kvib-3txy` (RESP-NET) | Fri |
 | `flux` | **FluX forecasts** | UVA FluX ensemble quantile forecasts of NHSN weekly flu admissions (mean ensemble by default), horizons -1 to +3 weeks | private GitHub `NSSAC/FluX-forecasting` `output/<model>/format_quant/` (SSH key needed) | Wed |
@@ -220,14 +220,64 @@ inside the project. Use `python pipeline.py dashboard --public` for anything sha
 
 ## Running it weekly
 
-CDC releases land Wednesday (NHSN, FluSight) and Friday (NSSP, ILINet, FluSurv-NET). A run on
-Wednesday afternoon and one on Friday afternoon catch everything. Example crontab on a login node:
+Two commands update everything: each pulls the new releases, rebuilds its private page (with Kinsa) and
+its public page, and publishes the public one to GitHub Pages.
+
+```bash
+cd /project/bii_nssac/people/bl4zc/flu-dashboard
+export PYTHON=/path/to/python-with-pandas
+
+./publish_pages.sh --update          # national: dashboard/index.html      + public page
+./publish_pages.sh --va --update     # Virginia: dashboard/va/index.html   + public page /va/
+```
+
+The two are independent, but run the national one first: the Virginia run then reuses its Kinsa state
+data. To look before anything goes public, add `--no-push`. To update without publishing, use
+`python pipeline.py run` and `python pipeline.py run --va-only`.
+
+**When.** Run both on **Wednesday after 5 pm** and **Friday after 2 pm** (Eastern). Sources with nothing
+new are skipped and an unchanged page is not republished, so an extra run does no harm. After a holiday,
+run again on Monday: ILINet and others can be late.
+
+| Usual release (Eastern, as seen Nov-Dec 2026) | Sources | Dashboard |
+|---|---|---|
+| Tue ~4:30 pm | VDH ED and urgent-care visits | Virginia |
+| Wed by ~1:15 pm | FluSight targets, NHSN HRD, NSSP | national |
+| Wed afternoon or evening | FluX forecasts | national |
+| Thu morning | FluSight ensemble | national |
+| Fri by noon | FluSurv-NET, ILINet | national |
+| daily | Kinsa (private pages only) | both |
+| irregular | VDH-FluX forecasts | Virginia |
+
+**Check afterwards.** The end of each run lists any source that failed; the others are still published.
+`python pipeline.py status` (and `status --va-only`) shows what is out of date, and each page's header
+shows its *data through* date.
+
+**Kinsa without a prompt.** Save the login once in `~/.config/fludash/kinsa.json`, outside the
+repository and readable only by you. This asks for both values, so the password stays out of the shell
+history:
+
+```bash
+(umask 077; python3 -c 'import getpass,json,pathlib; p=pathlib.Path.home()/".config/fludash/kinsa.json"; p.parent.mkdir(parents=True,exist_ok=True); p.write_text(json.dumps({"email":input("Kinsa email: "),"password":getpass.getpass("Kinsa password: ")})); p.chmod(0o600)')
+python pull/pull_kinsa.py            # should update (or say "up to date") without asking
+```
+
+**On a schedule.** Not every account may use `crontab` on the cluster; Slurm's `scrontab` does the
+same job. Run `scrontab -e` and add (one line for the command; times are Eastern):
 
 ```
-0 15 * * 3,5  cd /project/bii_nssac/people/bl4zc/flu-dashboard && /path/to/python-with-pandas pipeline.py run >> data/run.log 2>&1
+#SCRON --job-name=fludash --account=bii_nssac --partition=bii
+#SCRON --time=04:00:00 --cpus-per-task=1 --mem=8G
+#SCRON --output=/project/bii_nssac/people/bl4zc/flu-dashboard/data/run.log --open-mode=append
+#SCRON --mail-type=FAIL,TIME_LIMIT
+0 17 * * 3,5  cd /project/bii_nssac/people/bl4zc/flu-dashboard && export PYTHON=/path/to/python-with-pandas && { ./publish_pages.sh --update; a=$?; ./publish_pages.sh --va --update; b=$?; exit $((a || b)); }
 ```
 
-(cron starts with a bare environment, so give the full path of a Python that has pandas.)
+Give the full path of the Python: a scheduled job starts with a bare environment. The job publishes as
+whoever owns the scrontab, with their GitHub SSH key (no passphrase prompt is possible) and their Kinsa
+file. A failed *source* does not fail the job, so no mail is sent for it; look in `data/run.log`. Most
+runs take minutes, but a slow day at Kinsa has taken 80, hence the 4 hours. Only one copy of the project
+should publish.
 
 Delphi's anonymous limit is 3 snapshot requests per minute, and the ILINet pull waits between
 calls. If you have a Delphi API key, export `DELPHI_EPIDATA_KEY`.
@@ -246,7 +296,7 @@ The public dashboard (no Kinsa) is published to GitHub Pages from the cluster wi
 PYTHON=/path/to/python-with-pandas ./publish_pages.sh --update   # pull, rebuild, publish
 ```
 
-It builds `dashboard/index-public.html`, refuses to publish licensed data, and pushes it to the
+(add `--va` for the Virginia page). It builds `dashboard/index-public.html`, refuses to publish licensed data, and pushes it to the
 `gh-pages` branch. One-time setup, step-by-step equivalents and troubleshooting:
 [docs/PUBLISHING.md](docs/PUBLISHING.md).
 
@@ -277,7 +327,8 @@ The header logo and the browser-tab icon come from `fludash/assets/`. The page i
    `remote()` (cheap "what is the latest release?"), `fetch()` (download into the snapshot
    folder) and `harmonize()` (return `date, location, signal, value, snapshot`).
 2. Add the module name to the profile's `modules` in `fludash/geo.py` (`NATIONAL` or `VA`). Its position sets the button order and color.
-3. `python pull/pull_new.py && python pipeline.py harmonize dashboard`.
+3. `python pull/pull_new.py && python pipeline.py harmonize && python pipeline.py dashboard`
+   (add `--va-only` to both `pipeline.py` commands for a Virginia source).
 
 Easy candidates: CDC/Delphi clinical-lab % positive (`fluview_resp_lab_clinical`), NWSS wastewater
 influenza A, and NSSP county/HSA data (already downloadable with `--with-counties`).

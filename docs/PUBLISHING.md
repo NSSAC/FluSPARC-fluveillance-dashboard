@@ -1,10 +1,12 @@
 # Publishing: git remote and the public dashboard on GitHub Pages
 
 Repository: `git@github.com:NSSAC/FluSPARC-fluveillance-dashboard.git`
-Public page: `https://nssac.github.io/FluSPARC-fluveillance-dashboard/`
+Public pages: `https://nssac.github.io/FluSPARC-fluveillance-dashboard/` (national) and
+`https://nssac.github.io/FluSPARC-fluveillance-dashboard/va/` (Virginia)
 
-The public page is built **here on the cluster** and pushed by hand to the repository's `gh-pages`
-branch, which GitHub Pages serves. One script does the whole thing: `./publish_pages.sh`.
+The public pages are built **here on the cluster** and pushed by hand to the repository's `gh-pages`
+branch, which GitHub Pages serves. One script does the whole thing: `./publish_pages.sh` for the national
+page, `./publish_pages.sh --va` for Virginia. Each run touches only its own page.
 
 ## The one rule
 
@@ -13,16 +15,16 @@ branch, which GitHub Pages serves. One script does the whole thing: `./publish_p
 * `data/` (raw downloads, harmonized table) and `dashboard/*.html` are in `.gitignore`, so they are never
   committed to `main`.
 * Kinsa credentials live in environment variables or `~/.config/fludash/kinsa.json`, never in the repo.
-* Only `dashboard/index-public.html` is published. It is built with `--public`, which drops every
+* Only `dashboard/index-public.html` and `dashboard/va/index-public.html` are published. They are built with `--public`, which drops every
   source marked `restricted` (Kinsa).
 * `publish_pages.sh` refuses to publish a page that is not a `--public` build or that contains a
   restricted source.
 
-`dashboard/index.html` (with Kinsa) stays on the cluster for the team.
+`dashboard/index.html` and `dashboard/va/index.html` (with Kinsa) stay on the cluster for the team.
 
 The **FluX forecasts** *are* in the public page (they are published weekly). Their repository is private,
 so whoever runs `./publish_pages.sh --update` needs an SSH key with read access to
-`NSSAC/FluX-forecasting`; without it the FluX pull is skipped and the last pulled forecasts are used.
+`NSSAC/FluX-forecasting` (and `NSSAC/VDH-FluX-forecasting` for `--va`); without it the FluX pull is skipped and the last pulled forecasts are used.
 The FluSight ensemble (the baseline for the forecast scores) and the NHSN revision history come from the
 public FluSight hub; the revision file is a ~100 MB download each Wednesday.
 
@@ -91,15 +93,18 @@ PYTHON=/path/to/python-with-pandas ./publish_pages.sh
 
 ## 3. Publishing each week
 
-After the Wednesday (NHSN, FluSight) and Friday (NSSP, ILINet, FluSurv-NET) releases:
+After the Wednesday (NHSN, FluSight, NSSP) and Friday (ILINet, FluSurv-NET) releases. Release times and a
+scheduled version: [README, Running it weekly](../README.md#running-it-weekly).
 
 ```bash
 cd /project/bii_nssac/people/bl4zc/flu-dashboard
 export PYTHON=/path/to/python-with-pandas
 
-./publish_pages.sh --update     # pull new releases, rebuild both pages, publish the public one
-# or, if the data were already updated today (e.g. by cron):
+./publish_pages.sh --update        # national: pull new releases, rebuild, publish the public page
+./publish_pages.sh --va --update   # Virginia: the same
+# or, if the data were already updated today:
 ./publish_pages.sh
+./publish_pages.sh --va
 ```
 
 Options:
@@ -108,6 +113,7 @@ Options:
 |---|---|
 | `./publish_pages.sh` | Build `index-public.html` from the current harmonized data, check it, commit to `gh-pages`, push |
 | `./publish_pages.sh --update` | First run `pipeline.py run`: pull every source, harmonize, rebuild the team page |
+| `./publish_pages.sh --va` | The Virginia page (`va/index.html`) instead; combines with the other options |
 | `./publish_pages.sh --no-push` | Everything except the push, so you can look first (see below) |
 | `./publish_pages.sh -m "message"` | Custom commit message (default: `Publish public dashboard, data through YYYY-MM-DD`) |
 
@@ -115,7 +121,7 @@ Look before pushing:
 
 ```bash
 ./publish_pages.sh --no-push
-# open .pages/index.html in a browser and check it, then
+# open .pages/index.html (or .pages/va/index.html) in a browser and check it, then
 git -C .pages push origin gh-pages
 ```
 
@@ -126,7 +132,8 @@ the script keeps the published copy and makes no commit.
 
 Run these commands yourself if the script fails or you want to see each step. Here `.pages/` is a
 second checkout of the same repository, on the `gh-pages` branch (a *git worktree*). It is in
-`.gitignore`, so it never shows up in `git status` on `main`.
+`.gitignore`, so it never shows up in `git status` on `main`. For Virginia, add `--va-only` in step 1 and use
+`dashboard/va/index-public.html` and `va/index.html` in the others.
 
 ```bash
 # 1. build the public page from the harmonized data
@@ -135,7 +142,7 @@ $PYTHON pipeline.py dashboard --public
 # 2. it must be a public build with no licensed source (all three checks print nothing if OK)
 grep -q '"public":true' dashboard/index-public.html || echo "STOP: not a --public build"
 grep -q '"restricted":true' dashboard/index-public.html && echo "STOP: licensed source inside"
-grep -q '"key":"kinsa"' dashboard/index-public.html && echo "STOP: Kinsa inside"
+grep -q '"key":"kinsa' dashboard/index-public.html && echo "STOP: Kinsa inside"
 
 # 3. get the gh-pages branch into .pages/
 git fetch origin gh-pages
@@ -153,10 +160,11 @@ git -C .pages push origin gh-pages
 
 ## 4. Checks after publishing
 
-1. Open `https://nssac.github.io/FluSPARC-fluveillance-dashboard/`. Reload without the cache
+1. Open the page you published (addresses at the top). Reload without the cache
    (Ctrl+Shift+R or Cmd+Shift+R). Pages can take 1-2 minutes to update after a push.
 2. The header should say **public build** and the expected **data through** date.
-3. *About the sources* should list FluSight, NHSN HRD, NSSP, ILINet and FluSurv-NET only.
+3. *About the sources* must not list Kinsa. National: FluSight targets, NHSN HRD, NSSP, ILINet, FluSurv-NET,
+   FluX and the FluSight ensemble. Virginia: the VDH visits (influenza, COVID-19, RSV, all respiratory) and FluX Virginia.
 4. **Actions** tab: GitHub runs a "pages build and deployment" job for each push to `gh-pages`. A red X
    there means the deployment failed; open it for the reason.
 
