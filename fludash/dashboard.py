@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from .common import HARMONIZED, log
+from .common import HARMONIZED, AtomicFiles, log
 from .geo import profile as get_profile
 
 HERE = Path(__file__).resolve().parent
@@ -242,7 +242,8 @@ def build(public: bool = False, out: str | None = None, since: str = DEFAULT_SIN
     html = html.replace("/*__PLOTLY__*/", plotly, 1).replace("/*__DATA__*/null", js, 1)
     html = html.replace("<!--__LOGO__-->", _img("logo-header.png", '<img class="logo" src="{}" alt="FluSPARC" height="32">'), 1)
     html = html.replace("<!--__ICON__-->", _img("favicon.png", '<link rel="icon" type="image/png" href="{}">'), 1)
-    out.write_text(html)
+    with AtomicFiles() as files:
+        files.path(out).write_text(html)
     log(f"dashboard: {out} ({out.stat().st_size / 1e6:.1f} MB, {len(data['locations'])} locations, "
         f"{sum(len(s['signals']) for s in data['sources'])} signals"
         f"{', public (licensed sources removed)' if public else ''})")

@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pandas as pd  # noqa: E402
 
 from fludash.common import RAW, log  # noqa: E402
+from fludash.lock import run_lock  # noqa: E402
 from pull.pull_kinsa import KinsaClient  # noqa: E402
 
 OUT = RAW / "kinsa_regions"
@@ -74,7 +75,8 @@ def main(argv=None) -> int:
     log(f"[kinsa_regions] {a.region_type}, {start:%Y-%m-%d} .. {end:%Y-%m-%d} (Kinsa has data through "
         f"{api.latest}), signals {', '.join(sigs)}")
 
-    d = api.cached(a.region_type, None, f"{start:%Y%m%d}", f"{end:%Y%m%d}", sigs)
+    with run_lock("pull_kinsa_regions"):          # the cache is shared with the other Kinsa pulls
+        d = api.cached(a.region_type, None, f"{start:%Y%m%d}", f"{end:%Y%m%d}", sigs)
     log(f"[kinsa_regions] {api.summary()}; {len(d):,} rows, "
         f"{d['region_id'].nunique() if len(d) else 0} regions in the US")
     if d.empty:

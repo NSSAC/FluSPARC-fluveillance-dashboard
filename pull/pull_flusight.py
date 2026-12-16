@@ -30,7 +30,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pandas as pd  # noqa: E402
 
-from fludash.common import Remote, Signal, Source, download, http_json, log, to_location  # noqa: E402
+from fludash.common import (AtomicFiles, Remote, Signal, Source, download, http_json, log,  # noqa: E402
+                            to_location)
 
 REPO = "cdcepi/FluSight-forecast-hub"
 FILES = ["target-hospital-admissions.csv", "target-ed-visits-prop.csv"]
@@ -135,7 +136,8 @@ def store_vintages(csv: Path, older, name: str) -> None:
             meta = s.path / "_meta.json"
             m = json.loads(meta.read_text())
             m.setdefault("pruned", {})[VINTAGES + ".gz"] = f"superseded by snapshot {name}"
-            meta.write_text(json.dumps(m, indent=2))
+            with AtomicFiles() as out:
+                out.path(meta).write_text(json.dumps(m, indent=2))
             log(f"[flusight] removed {s.name}/{VINTAGES}.gz (superseded)")
 
 

@@ -16,17 +16,25 @@ National sources: flusight nhsn_hrd nssp ilinet flusurv kinsa flux flusight_mode
 Virginia sources: va_flu va_covid va_rsv va_resp (one download) kinsa_va va_flux
 Each also runs alone: pull/pull_<name>.py. A failing source (network, credentials) is reported and
 skipped; the rest still run. A source that is not configured yet is skipped quietly.
+
+Exit codes: 0 fine; 3 a source could not be updated (the rest was, and the pages are built); 4 a public
+source's downloaded data could not be read, so the pages would be incomplete: do not publish; 75 another
+run is in progress; anything else is a crash.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from fludash.common import NotConfigured, log  # noqa: E402
+from fludash.lock import Locked, run_lock  # noqa: E402
 from pull import sources as all_sources  # noqa: E402
+
+NOT_UPDATED, UNREADABLE, BUSY = 3, 4, 75          # exit codes, see above
 
 
 def prof(args):
@@ -100,24 +108,34 @@ def cmd_status(args) -> int:
 
 
 def cmd_update(args) -> int:
-    failed = []
+    failed, report = [], {}
     for s in pick(args.sources, prof(args), pulling=True):
         try:
-            s.update(force=args.force)
+            new = s.update(force=args.force)
+            report[s.key] = {"label": s.label, "result": "new" if new else "current"}
         except NotConfigured as e:
             log(f"[{s.key}] skipped: not configured ({e})")
+            report[s.key] = {"label": s.label, "result": "not configured"}
         except Exception as e:
             log(f"[{s.key}] update FAILED: {type(e).__name__}: {e}")
             failed.append(s.key)
+            report[s.key] = {"label": s.label, "result": "failed", "error": f"{type(e).__name__}: {e}"}
     if failed:
         log(f"failed: {', '.join(failed)}")
-    return 1 if failed else 0
+    if args.report:
+        Path(args.report).write_text(json.dumps(report, indent=2))
+    return NOT_UPDATED if failed else 0
 
 
 def cmd_harmonize(args) -> int:
     from fludash.harmonize import harmonize
+    from fludash.geo import profile
     harmonize(all_sources(prof(args)), profile=prof(args))   # every source of the profile, so the table stays complete
-    return 0
+    manifest = json.loads((profile(prof(args)).harmonized / "manifest.json").read_text())["sources"]
+    bad = [k for k, s in manifest.items() if s.get("error") and not s.get("restricted")]
+    if bad:
+        log(f"could not be read: {', '.join(bad)}")
+    return UNREADABLE if bad else 0
 
 
 def cmd_dashboard(args) -> int:
@@ -128,9 +146,9 @@ def cmd_dashboard(args) -> int:
 
 def cmd_run(args) -> int:
     rc = cmd_update(args)
-    cmd_harmonize(args)
+    unreadable = cmd_harmonize(args)
     cmd_dashboard(args)
-    return rc
+    return unreadable or rc
 
 
 def main(argv=None) -> int:
@@ -151,13 +169,21 @@ def main(argv=None) -> int:
             p.add_argument("-s", "--sources", help="comma-separated subset, e.g. nssp,ilinet")
         if name in ("update", "run"):
             p.add_argument("--force", action="store_true", help="download even if unchanged")
+            p.add_argument("--report", help="write what happened to each source to this JSON file")
         if name in ("dashboard", "run"):
             p.add_argument("--public", action="store_true",
                            help="leave out licensed sources (Kinsa) for sharing outside the team")
             p.add_argument("--out", help="output HTML path (default dashboard/[va/]index.html, "
                                          "or index-public.html with --public)")
     args = ap.parse_args(argv)
-    return args.fn(args)
+    if args.cmd == "status":
+        return args.fn(args)
+    try:
+        with run_lock(f"pipeline.py {args.cmd}"):
+            return args.fn(args)
+    except Locked as e:
+        log(f"{e}; try again when it has finished")
+        return BUSY
 
 
 if __name__ == "__main__":

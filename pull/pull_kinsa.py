@@ -41,7 +41,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import pandas as pd  # noqa: E402
 
-from fludash.common import RAW, Remote, Signal, Source, http_get, log, to_location, week_ending  # noqa: E402
+from fludash.common import RAW, AtomicFiles, Remote, Signal, Source, http_get, log, to_location, week_ending  # noqa: E402
 
 API = "https://apiv2.kinsainsights.com/api/v1"
 CACHE = RAW / "kinsa" / "_cache"              # every API reply, by month (see KinsaClient)
@@ -171,8 +171,9 @@ class KinsaClient:
                 have = pd.concat([have, d], ignore_index=True) if len(have) else d
                 ranges.append({"start": f"{p0:%Y-%m-%d}", "end": f"{p1:%Y-%m-%d}", "fetched": f"{today:%Y-%m-%d}",
                                 "latest": self.latest, "rows": len(d)})
-                have.to_csv(f, index=False, compression="gzip")
-                note.write_text(json.dumps({"ranges": ranges}, indent=0))
+                with AtomicFiles() as out:                      # rows first: the note never claims more than we have
+                    have.to_csv(out.path(f), index=False, compression="gzip")
+                    out.path(note).write_text(json.dumps({"ranges": ranges}, indent=0))
         else:
             self.cached_hits += 1
         if have.empty:
@@ -208,6 +209,7 @@ class Kinsa(Source):
     homepage = "https://www.kinsahealth.co/"
     cadence = "daily"
     restricted = True
+    stale_days = 7          # daily data
     signals = [
         Signal("ccf_pct_ill", "Kinsa cough/cold/flu % ill", "% ill (Kinsa)",
                "COUGH_COLD_FLU percent_ill: Kinsa's composite of the respiratory symptoms (sits above the "

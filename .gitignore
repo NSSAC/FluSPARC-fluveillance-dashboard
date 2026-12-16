@@ -2,6 +2,7 @@
 data/
 dashboard/**/*.html
 config.json
+alert_emails.txt
 __pycache__/
 *.pyc
 .ipynb_checkpoints/

@@ -9,19 +9,22 @@
 #         ./publish_pages.sh --update     pull new releases first (pipeline.py run), then publish
 #         ./publish_pages.sh --no-push    do everything except `git push` (to look first)
 #         ./publish_pages.sh -m "msg"     custom commit message
+#         ./publish_pages.sh --allow-missing   publish even if sources or weeks on the published page are gone
 #         ./publish_pages.sh --va         the Virginia dashboard instead: builds dashboard/va/index-public.html
 #                                         and publishes it as va/index.html (the national page is not touched)
 #
 # environment: PYTHON (a python with pandas; default python3), PAGES_REMOTE (default origin)
-# See docs/PUBLISHING.md.
+# See docs/PUBLISHING.md. Both dashboards at once, with email alerts: weekly.py.
 set -euo pipefail
+SELF=$(basename "$0")
 cd "$(dirname "$0")"
 
 PY=${PYTHON:-python3}
 REMOTE=${PAGES_REMOTE:-origin}
 BRANCH=gh-pages
 WT=.pages
-UPDATE=0; PUSH=1; MSG=""; VA=0
+UPDATE=0; PUSH=1; MSG=""; VA=0; ALLOW_MISSING=0
+ARGS=("$@")
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -29,12 +32,15 @@ while [ $# -gt 0 ]; do
     --no-push) PUSH=0 ;;
     -m) MSG="$2"; shift ;;
     --va|--va-only) VA=1 ;;
-    -h|--help) sed -n '2,17p' "$0"; exit 0 ;;
+    --allow-missing) ALLOW_MISSING=1 ;;
+    -h|--help) sed -n '2,17p' "$SELF"; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
   shift
 done
 die() { echo "publish: $*" >&2; exit 1; }
+# one run at a time: start again while holding the project's lock (fludash/lock.py)
+[ -n "${FLUDASH_LOCKED:-}" ] || exec "$PY" -m fludash.lock -- bash "$SELF" ${ARGS[@]+"${ARGS[@]}"}
 if [ "$VA" = 1 ]; then
   PROFILE=(--va-only); HTML=dashboard/va/index-public.html; DEST=va/index.html; WHAT="Virginia dashboard"
 else
@@ -44,8 +50,14 @@ fi
 # ---- 1. build the public page -----------------------------------------------------------------
 if [ "$UPDATE" = 1 ]; then
   # pulls every source (Kinsa too, for the team page), harmonizes, rebuilds dashboard/index.html;
-  # a source that fails is skipped and reported, so carry on
-  "$PY" pipeline.py run "${PROFILE[@]}" || echo "publish: some sources failed to update (see above); publishing the rest"
+  # a source that cannot be updated is skipped and reported (exit code 3), so carry on; anything else is a
+  # failed build, and publishing would put old or incomplete data out as if it were new
+  RC=0; "$PY" pipeline.py run "${PROFILE[@]}" || RC=$?
+  case $RC in
+    0) ;;
+    3) echo "publish: some sources failed to update (see above); publishing the rest" ;;
+    *) die "the update failed (exit code $RC, see above); NOT publishing" ;;
+  esac
 fi
 "$PY" pipeline.py dashboard --public "${PROFILE[@]}"
 
@@ -72,8 +84,14 @@ elif [ "$HAVE_REMOTE" = 1 ]; then
   git -C "$WT" pull --quiet --ff-only "$REMOTE" "$BRANCH" || die "gh-pages has diverged from $REMOTE; see docs/PUBLISHING.md"
 fi
 
-# ---- 4. commit and push -----------------------------------------------------------------------
-strip_stamp() { sed 's/"generated":"[^"]*"//; s/built [0-9-]* [0-9:]*//' "$1"; }   # ignore the build time
+# ---- 4. nothing that is on the published page may be missing from the new one ------------------
+if [ "$ALLOW_MISSING" = 0 ] && [ -f "$WT/$DEST" ]; then
+  "$PY" -m fludash.pagecheck "$HTML" "$WT/$DEST" ||
+    die "the new page has less than the published one (see above); NOT publishing. If that is intended: --allow-missing"
+fi
+
+# ---- 5. commit and push -----------------------------------------------------------------------
+strip_stamp() { sed 's/"generated":"[^"]*"//; s/"harmonized_at":"[^"]*"//; s/built [0-9-]* [0-9:]*//' "$1"; }   # ignore the build times
 if [ -f "$WT/$DEST" ] && cmp -s <(strip_stamp "$HTML") <(strip_stamp "$WT/$DEST"); then
   echo "publish: same data as the published page (only the build time differs); keeping the published copy"
 else

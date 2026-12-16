@@ -7,6 +7,7 @@ downloads, builds one harmonized weekly table, and writes a single-file HTML das
 ```bash
 python pipeline.py status     # what has a new release upstream vs. what we have (no downloads)
 python pipeline.py run        # pull what is new -> harmonize -> rebuild the dashboard
+python weekly.py              # the regular job: update and publish both dashboards, email on problems
 ```
 
 Open **`dashboard/index.html`** in a browser. It is self-contained (no network needed); in
@@ -128,7 +129,7 @@ Source-specific options:
 Defaults for these can go in `config.json` (copy `config.example.json`). Command-line flags win.
 
 A source that fails (network, credentials) is reported and skipped. The others still run, and
-`harmonize` keeps using that source's last good snapshot.
+`harmonize` keeps using that source's last good snapshot. Exit codes are listed in `pipeline.py --help`.
 
 ## Data layout
 
@@ -220,22 +221,20 @@ inside the project. Use `python pipeline.py dashboard --public` for anything sha
 
 ## Running it weekly
 
-Two commands update everything: each pulls the new releases, rebuilds its private page (with Kinsa) and
-its public page, and publishes the public one to GitHub Pages.
+One command updates both dashboards, publishes both public pages, and emails if something went wrong:
 
 ```bash
 cd /project/bii_nssac/people/bl4zc/flu-dashboard
-export PYTHON=/path/to/python-with-pandas
-
-./publish_pages.sh --update          # national: dashboard/index.html      + public page
-./publish_pages.sh --va --update     # Virginia: dashboard/va/index.html   + public page /va/
+python weekly.py                     # add --no-push to look before anything goes public
 ```
 
-The two are independent, but run the national one first: the Virginia run then reuses its Kinsa state
-data. To look before anything goes public, add `--no-push`. To update without publishing, use
-`python pipeline.py run` and `python pipeline.py run --va-only`.
+It first does the public sources (pull, rebuild, publish: national, then Virginia), and after that Kinsa, which
+is only on the private pages (`dashboard/index.html`, `dashboard/va/index.html`). A slow day at Kinsa
+therefore never holds up the public pages. `python weekly.py --help` lists the other options (`--only va`,
+`--skip-kinsa`, ...). To do one dashboard by hand, step by step, see
+[docs/PUBLISHING.md](docs/PUBLISHING.md).
 
-**When.** Run both on **Wednesday after 5 pm** and **Friday after 2 pm** (Eastern). Sources with nothing
+**When.** Run it on **Wednesday after 5 pm** and **Friday after 2 pm** (Eastern). Sources with nothing
 new are skipped and an unchanged page is not republished, so an extra run does no harm. After a holiday,
 run again on Monday: ILINet and others can be late.
 
@@ -249,9 +248,22 @@ run again on Monday: ILINet and others can be late.
 | daily | Kinsa (private pages only) | both |
 | irregular | VDH-FluX forecasts | Virginia |
 
-**Check afterwards.** The end of each run lists any source that failed; the others are still published.
-`python pipeline.py status` (and `status --va-only`) shows what is out of date, and each page's header
-shows its *data through* date.
+**Alerts.** Copy `alert_emails.example.txt` to `alert_emails.txt` and put one address per line; that file is the
+whole mailing list, so add or remove people there (it is not in git, since the repository is public). Check it
+with `python weekly.py --test-email`. An email goes out when:
+
+* a source could not be updated (the rest still are, and the page keeps that source's last data);
+* a build or publish failed, or the new page would have less on it than the published one (**not published**);
+* a source has had nothing new for 12 days (Kinsa: 7). You are told once per source, not every run;
+* the run was stopped, or could not start because another one was still going.
+
+`--email always` (or `"weekly": {"email": "always"}` in `config.json`) also sends a short note when all is well.
+Each run's full output is in `data/logs/` (the last 60 are kept). `python pipeline.py status` (and
+`status --va-only`) shows what is out of date at any time.
+
+**One run at a time.** Everything that writes to the project takes the same lock, on any node. A second
+command says who is running and stops; `weekly.py` waits up to 30 minutes first. A killed run leaves no lock
+behind, and no half-written tables or pages.
 
 **Kinsa without a prompt.** Save the login once in `~/.config/fludash/kinsa.json`, outside the
 repository and readable only by you. This asks for both values, so the password stays out of the shell
@@ -263,21 +275,20 @@ python pull/pull_kinsa.py            # should update (or say "up to date") witho
 ```
 
 **On a schedule.** Not every account may use `crontab` on the cluster; Slurm's `scrontab` does the
-same job. Run `scrontab -e` and add (one line for the command; times are Eastern):
+same job. Run `scrontab -e` and add (times are Eastern):
 
 ```
 #SCRON --job-name=fludash --account=bii_nssac --partition=bii
 #SCRON --time=04:00:00 --cpus-per-task=1 --mem=8G
-#SCRON --output=/project/bii_nssac/people/bl4zc/flu-dashboard/data/run.log --open-mode=append
+#SCRON --output=/project/bii_nssac/people/bl4zc/flu-dashboard/data/slurm.log --open-mode=append
 #SCRON --mail-type=FAIL,TIME_LIMIT
-0 17 * * 3,5  cd /project/bii_nssac/people/bl4zc/flu-dashboard && export PYTHON=/path/to/python-with-pandas && { ./publish_pages.sh --update; a=$?; ./publish_pages.sh --va --update; b=$?; exit $((a || b)); }
+0 17 * * 3,5  cd /project/bii_nssac/people/bl4zc/flu-dashboard && /path/to/python-with-pandas weekly.py
 ```
 
 Give the full path of the Python: a scheduled job starts with a bare environment. The job publishes as
-whoever owns the scrontab, with their GitHub SSH key (no passphrase prompt is possible) and their Kinsa
-file. A failed *source* does not fail the job, so no mail is sent for it; look in `data/run.log`. Most
-runs take minutes, but a slow day at Kinsa has taken 80, hence the 4 hours. Only one copy of the project
-should publish.
+whoever owns the schedule, with their GitHub SSH key (no passphrase prompt is possible) and their Kinsa
+file. `weekly.py` stops itself after 225 minutes so that it can still send its email; keep the 4 hours above
+that. Slurm's own mail is the backup for a job that dies outright. Only one copy of the project should publish.
 
 Delphi's anonymous limit is 3 snapshot requests per minute, and the ILINet pull waits between
 calls. If you have a Delphi API key, export `DELPHI_EPIDATA_KEY`.

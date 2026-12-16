@@ -84,6 +84,42 @@ def http_json(url: str, **kw):
     return json.loads(http_get(url, **kw))
 
 
+class AtomicFiles:
+    """Write files so that a killed job never leaves half of one. Each file is written under a temporary
+    name in the same folder; when the `with` block ends normally they are all renamed into place, in order.
+    After an error the old files are still there, untouched.
+
+        with AtomicFiles() as out:
+            df.to_csv(out.path(folder / "x.csv"))
+            out.remove(folder / "old.csv")
+    """
+
+    def __enter__(self):
+        self.moves, self.drops = [], []
+        return self
+
+    def path(self, final: Path) -> Path:
+        for old in final.parent.glob(f".tmp-*-{final.name}"):     # left by a killed job
+            if time.time() - old.stat().st_mtime > 86400:
+                old.unlink(missing_ok=True)
+        tmp = final.with_name(f".tmp-{os.getpid()}-{final.name}")   # same suffix: pandas reads it
+        self.moves.append((tmp, final))
+        return tmp
+
+    def remove(self, final: Path) -> None:
+        self.drops.append(final)
+
+    def __exit__(self, exc_type, *_):
+        for tmp, final in self.moves:
+            if exc_type is not None:
+                tmp.unlink(missing_ok=True)
+            elif tmp.exists():                  # not there: an optional format was skipped (no pyarrow)
+                os.replace(tmp, final)
+        if exc_type is None:
+            for f in self.drops:
+                f.unlink(missing_ok=True)
+
+
 def download(url: str, dest: Path, **kw) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(http_get(url, **kw))
@@ -192,6 +228,7 @@ class Source:
                             # returns signal, reference_date, target_end_date, horizon, location,
                             # quantile, value, snapshot -> data/harmonized/forecasts.*)
     target = None           # forecasts: the observed "<source>.<signal>" they predict
+    stale_days = 12         # weekly.py warns when the newest release is older than this (weekly + a holiday)
     shares_raw_with = None  # key of the source whose download this one reads (only that one pulls)
     baseline = None         # forecasts: the signal key other forecasts are scored against (FluSight ensemble)
     signals: list[Signal] = []
@@ -328,7 +365,13 @@ class Source:
             st = self.check()
             print(json.dumps(st, indent=2))
             return 0 if not st["error"] else 1
-        self.update(force=args.force)
+        from .lock import Locked, run_lock
+        try:
+            with run_lock(f"pull {self.key}"):
+                self.update(force=args.force)
+        except Locked as e:
+            log(f"{e}; try again when it has finished")
+            return 75
         return 0
 
     def add_arguments(self, ap: argparse.ArgumentParser) -> None:

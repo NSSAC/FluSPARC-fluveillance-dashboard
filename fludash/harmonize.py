@@ -21,7 +21,7 @@ import json
 
 import pandas as pd
 
-from .common import log, mmwr_week, season_of
+from .common import AtomicFiles, log, mmwr_week, season_of
 from .geo import profile as get_profile
 from .scores import score
 
@@ -161,62 +161,66 @@ def harmonize(sources, write: bool = True, profile=None) -> pd.DataFrame:
 
     if write:
         HARMONIZED.mkdir(parents=True, exist_ok=True)
-        out = df.assign(date=df["date"].dt.strftime("%Y-%m-%d"))
-        out.to_csv(HARMONIZED / "surveillance_weekly.csv", index=False)
-        try:
-            df.to_parquet(HARMONIZED / "surveillance_weekly.parquet", index=False)
-        except ImportError:
-            log("pyarrow not installed: wrote CSV only")
-        cat.to_csv(HARMONIZED / "signals.csv", index=False)
-        fcp, fcc = HARMONIZED / "forecasts.parquet", HARMONIZED / "forecasts.csv"
-        if fcs:
-            fc = pd.concat(fcs, ignore_index=True)
-            loc = locs
-            fc = fc.merge(loc[["location", "abbr"]], on="location", how="left")[FC_COLUMNS]
-            fc = fc.sort_values(["source", "signal", "location", "reference_date", "horizon", "quantile"])
-            fc.assign(reference_date=fc["reference_date"].dt.strftime("%Y-%m-%d"),
-                      target_end_date=fc["target_end_date"].dt.strftime("%Y-%m-%d")).to_csv(fcc, index=False)
+        with AtomicFiles() as files:          # all the tables are replaced together, at the end
+            out = df.assign(date=df["date"].dt.strftime("%Y-%m-%d"))
+            out.to_csv(files.path(HARMONIZED / "surveillance_weekly.csv"), index=False)
             try:
-                fc.to_parquet(fcp, index=False)
+                df.to_parquet(files.path(HARMONIZED / "surveillance_weekly.parquet"), index=False)
             except ImportError:
-                pass
-            log(f"harmonized forecasts: {len(fc):,} rows -> {fcc.name}")
-            # score every forecast whose target week is observed, against the latest data
-            parts = []
-            for key, tgt in targets.items():
-                if not tgt or key not in set(fc["source"]):
-                    continue
-                ts, tsig = tgt.split(".", 1)
-                obs = df[(df["source"] == ts) & (df["signal"] == tsig)][["location", "date", "value"]]
-                parts.append(score(fc[fc["source"] == key], obs))
-            sc = pd.concat(parts, ignore_index=True) if parts else None
-            scp, scc = HARMONIZED / "forecast_scores.parquet", HARMONIZED / "forecast_scores.csv"
-            if sc is not None and not sc.empty:
-                sc.assign(reference_date=pd.to_datetime(sc["reference_date"]).dt.strftime("%Y-%m-%d"),
-                          target_end_date=sc["target_end_date"].dt.strftime("%Y-%m-%d")).to_csv(scc, index=False)
+                log("pyarrow not installed: wrote CSV only")
+            cat.to_csv(files.path(HARMONIZED / "signals.csv"), index=False)
+            fcp, fcc = HARMONIZED / "forecasts.parquet", HARMONIZED / "forecasts.csv"
+            if fcs:
+                fc = pd.concat(fcs, ignore_index=True)
+                loc = locs
+                fc = fc.merge(loc[["location", "abbr"]], on="location", how="left")[FC_COLUMNS]
+                fc = fc.sort_values(["source", "signal", "location", "reference_date", "horizon", "quantile"])
+                fc.assign(reference_date=fc["reference_date"].dt.strftime("%Y-%m-%d"),
+                          target_end_date=fc["target_end_date"].dt.strftime("%Y-%m-%d")).to_csv(files.path(fcc), index=False)
                 try:
-                    sc.to_parquet(scp, index=False)
+                    fc.to_parquet(files.path(fcp), index=False)
                 except ImportError:
                     pass
-                log(f"forecast scores: {len(sc):,} (forecast, horizon) scored -> {scc.name}")
-        else:
-            for f in (fcp, fcc, HARMONIZED / "forecast_scores.parquet", HARMONIZED / "forecast_scores.csv"):
-                f.unlink(missing_ok=True)
-        vp, vc = HARMONIZED / "vintages.parquet", HARMONIZED / "vintages.csv.gz"
-        for f in (vp, vc):
-            f.unlink(missing_ok=True)
-        if vints:
-            v = pd.concat(vints, ignore_index=True)
-            loc = locs
-            v = v.merge(loc[["location", "abbr"]], on="location", how="left")
-            v = v[["source", "signal", "as_of", "date", "location", "abbr", "value"]] \
-                .sort_values(["source", "signal", "location", "as_of", "date"])
-            try:
-                v.to_parquet(vp, index=False)
-            except ImportError:
-                v.to_csv(vc, index=False, date_format="%Y-%m-%d")
-        (HARMONIZED / "manifest.json").write_text(json.dumps(
-            {"built_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-             "rows": int(len(df)), "sources": manifest}, indent=2))
+                log(f"harmonized forecasts: {len(fc):,} rows -> {fcc.name}")
+                # score every forecast whose target week is observed, against the latest data
+                parts = []
+                for key, tgt in targets.items():
+                    if not tgt or key not in set(fc["source"]):
+                        continue
+                    ts, tsig = tgt.split(".", 1)
+                    obs = df[(df["source"] == ts) & (df["signal"] == tsig)][["location", "date", "value"]]
+                    parts.append(score(fc[fc["source"] == key], obs))
+                sc = pd.concat(parts, ignore_index=True) if parts else None
+                scp, scc = HARMONIZED / "forecast_scores.parquet", HARMONIZED / "forecast_scores.csv"
+                if sc is not None and not sc.empty:
+                    sc.assign(reference_date=pd.to_datetime(sc["reference_date"]).dt.strftime("%Y-%m-%d"),
+                              target_end_date=sc["target_end_date"].dt.strftime("%Y-%m-%d")).to_csv(files.path(scc), index=False)
+                    try:
+                        sc.to_parquet(files.path(scp), index=False)
+                    except ImportError:
+                        pass
+                    log(f"forecast scores: {len(sc):,} (forecast, horizon) scored -> {scc.name}")
+            else:
+                for f in (fcp, fcc, HARMONIZED / "forecast_scores.parquet", HARMONIZED / "forecast_scores.csv"):
+                    files.remove(f)
+            vp, vc = HARMONIZED / "vintages.parquet", HARMONIZED / "vintages.csv.gz"
+            if not vints:
+                files.remove(vp)
+                files.remove(vc)
+            else:
+                v = pd.concat(vints, ignore_index=True)
+                loc = locs
+                v = v.merge(loc[["location", "abbr"]], on="location", how="left")
+                v = v[["source", "signal", "as_of", "date", "location", "abbr", "value"]] \
+                    .sort_values(["source", "signal", "location", "as_of", "date"])
+                try:
+                    v.to_parquet(files.path(vp), index=False)
+                    files.remove(vc)
+                except ImportError:
+                    v.to_csv(files.path(vc), index=False, date_format="%Y-%m-%d")
+                    files.remove(vp)
+            files.path(HARMONIZED / "manifest.json").write_text(json.dumps(
+                {"built_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                 "rows": int(len(df)), "sources": manifest}, indent=2))
         log(f"harmonized: {len(df):,} rows -> {HARMONIZED}")
     return df

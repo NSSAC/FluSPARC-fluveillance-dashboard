@@ -1,0 +1,5 @@
+# Who gets an email when a scheduled run has a problem (weekly.py).
+# Copy this file to alert_emails.txt and list one address per line. Lines starting with # are ignored.
+# alert_emails.txt is not in git, because the repository is public.
+
+someone@example.edu

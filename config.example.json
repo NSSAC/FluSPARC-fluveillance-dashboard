@@ -6,5 +6,7 @@
   "nhsn_hrd": {"dataset": "mpgq-jmmr"},
   "nssp": {"with_counties": false},
   "kinsa": {"overlap": 28},
-  "va_flux": {"models": ["mean-ensemble", "median-ensemble"], "public": false}
+  "va_flux": {"models": ["mean-ensemble", "median-ensemble"], "public": false},
+  "weekly": {"email": "problems", "kinsa_minutes": 150, "lock_wait_minutes": 30, "max_minutes": 225},
+  "mail": {"smtp": "out.mail.virginia.edu", "from": null}
 }

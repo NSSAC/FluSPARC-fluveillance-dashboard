@@ -25,6 +25,7 @@ python pipeline.py dashboard --va-only --public    # dashboard/va/index-public.h
 ./publish_pages.sh --va [--update]             # publish the public VA page as va/index.html on gh-pages
 ```
 
+`python weekly.py` does this and the national dashboard together ([README](../README.md#running-it-weekly)).
 `--profile va` is the same as `--va-only`. Every command takes it.
 
 ## Sources

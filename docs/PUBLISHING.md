@@ -35,7 +35,7 @@ public FluSight hub; the revision file is a ~100 MB download each Wednesday.
 | Visibility | Private or public. GitHub Pages from a **private** repo needs a paid plan for the organization (Team or Enterprise). On Enterprise Cloud the Pages site can also be limited to org members. |
 | License | Add a `LICENSE` file (for example MIT or BSD-3) if the repo is public. Third-party notices are in `THIRD_PARTY_NOTICES.md`. |
 | Internal paths | `README.md`, `pull/pull_flusight.py` and `pull/pull_kinsa.py` mention cluster paths. That is fine for a private repo; use placeholders for a public one. |
-| Check what will be committed | `git status --short` should list only code, docs, `config.example.json`, `fludash/vendor/` and `fludash/assets/`. Nothing under `data/` or `dashboard/`. |
+| Check what will be committed | `git status --short` should list only code, docs, `config.example.json`, `alert_emails.example.txt`, `fludash/vendor/` and `fludash/assets/`. Nothing under `data/` or `dashboard/`. |
 
 ```bash
 cd /project/bii_nssac/people/bl4zc/flu-dashboard
@@ -94,7 +94,8 @@ PYTHON=/path/to/python-with-pandas ./publish_pages.sh
 ## 3. Publishing each week
 
 After the Wednesday (NHSN, FluSight, NSSP) and Friday (ILINet, FluSurv-NET) releases. Release times and a
-scheduled version: [README, Running it weekly](../README.md#running-it-weekly).
+the one command that does both dashboards, with email alerts (`python weekly.py`):
+[README, Running it weekly](../README.md#running-it-weekly). One dashboard at a time:
 
 ```bash
 cd /project/bii_nssac/people/bl4zc/flu-dashboard
@@ -115,6 +116,7 @@ Options:
 | `./publish_pages.sh --update` | First run `pipeline.py run`: pull every source, harmonize, rebuild the team page |
 | `./publish_pages.sh --va` | The Virginia page (`va/index.html`) instead; combines with the other options |
 | `./publish_pages.sh --no-push` | Everything except the push, so you can look first (see below) |
+| `./publish_pages.sh --allow-missing` | Publish even though sources, signals or weeks on the published page are missing from the new one |
 | `./publish_pages.sh -m "message"` | Custom commit message (default: `Publish public dashboard, data through YYYY-MM-DD`) |
 
 Look before pushing:
@@ -124,6 +126,10 @@ Look before pushing:
 # open .pages/index.html (or .pages/va/index.html) in a browser and check it, then
 git -C .pages push origin gh-pages
 ```
+
+The script stops without publishing if the update crashed, if a public source's data could not be read, or if
+the new page has less than the published one (a source, a signal or the latest weeks). When something was
+removed on purpose, use `--allow-missing` once.
 
 Republishing the same data does nothing. If only the "built at" time differs from the published page,
 the script keeps the published copy and makes no commit.
@@ -177,6 +183,8 @@ git -C .pages push origin gh-pages
 | `gh-pages has diverged from origin` | Someone rewrote `gh-pages`. If the remote copy is right: `git -C .pages fetch origin && git -C .pages reset --hard origin/gh-pages`, then rerun the script. |
 | `fatal: '.pages' already exists` or a broken `.pages/` | `git worktree remove --force .pages` (or `rm -rf .pages && git worktree prune`), then rerun. Nothing is lost: the published history is on GitHub. |
 | `fatal: a branch named 'gh-pages' is already checked out` | Another worktree in this checkout already has it. `git worktree list` shows where; use that one, or remove it as above. |
+| `NOT publishing` ... `missing from the new page` | A source could not be read, or `config.json` is missing (VA forecasts need `va_flux.public`). Fix that, or `--allow-missing` if it was removed on purpose. |
+| `another run is in progress` | Wait for it; the message says who and since when. The lock goes away by itself, even if that run is killed. |
 | The page did not change | Check the Actions tab for the Pages job, reload without the cache, and check the commit is on GitHub: `git -C .pages log origin/gh-pages -1`. |
 | `pipeline.py` errors about pandas | `PYTHON` does not point at a Python with pandas. |
 
