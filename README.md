@@ -38,6 +38,12 @@ selection, seasons, view, and axis mode stay the same as you move between states
   happened. If the 95% band goes above twice the highest observed value in view, the axis stops there and
   the panel gives the full range ("▲ off chart"). *FluSight forecasts → FluSight ensemble* draws CDC's
   ensemble the same way, with a dotted median and lighter bands.
+* **Reviewing the FluX methods (private page):** *FluX forecast preview* has this week's forecast from every method.
+  Two or more selected methods are drawn as medians, named at the end of each line; point at a method's button to see
+  its 50% and 95% bands. **C** (or *▶ Cycle*) shows the methods one at a time, the selected ones or all if fewer than two
+  are selected, with the others in grey and the mean ensemble dotted. The bar above the chart sets the speed
+  (0.5-4 s); **[ ]** step by hand, resting the mouse on the chart holds it, **C** or **Esc** stops. State and
+  date can be changed meanwhile. Any forecast source with more than three signals gets these controls.
 * **Revisions:** NHSN admissions are revised for weeks after they are first published. A light band around
   the NHSN line shows the range of values published for each week across the weekly FluSight releases
   (archived since Sep 2023). With a date set, a **thick line** shows the data *as published then* (the
@@ -69,8 +75,9 @@ CDC's week-40 convention.
 | `nssp` | **NSSP ED visits** | % of ED visits for flu (raw, smoothed); % for any acute respiratory illness (ARI) | data.cdc.gov `rdmq-nq56`; ARI from Delphi V5 | Wed |
 | `ilinet` | **ILINet** | % ILI (states unweighted; US also weighted wILI) | Delphi Epidata V5 `fluview_ilinet` | Fri |
 | `flusurv` | **FluSurv-NET** | lab-confirmed flu hospitalization rate /100k (all ages; US also 65+, 0-4) | data.cdc.gov `kvib-3txy` (RESP-NET) | Fri |
-| `flux` | **FluX forecasts** | UVA FluX ensemble quantile forecasts of NHSN weekly flu admissions (mean ensemble by default), horizons -1 to +3 weeks | private GitHub `NSSAC/FluX-forecasting` `output/<model>/format_quant/` (SSH key needed) | Wed |
+| `flux` | **FluX forecasts** | UVA FluX ensemble quantile forecasts of NHSN weekly flu admissions **as submitted to CDC**, horizons -1 to +3 weeks | GitHub `cdcepi/FluSight-forecast-hub` `model-output/UVAFluX-Ensemble/` | Wed night |
 | `flusight_models` | **FluSight forecasts** | CDC FluSight ensemble quantile forecasts of NHSN weekly flu admissions (horizons 0 to +3), the baseline for forecast scores; optionally the FluSight baseline model | GitHub `cdcepi/FluSight-forecast-hub` `model-output/FluSight-ensemble/` | Wed |
+| `flux_preview` | **FluX forecast preview** (internal) | the same forecasts before submission, from every FluX method and ensemble; current season | private GitHub `NSSAC/FluX-forecasting` `output/<model>/format_quant/` (SSH key needed) | Wed afternoon |
 | `kinsa` | **Kinsa** (licensed) | % ill for cough/cold/flu (the composite), fever, sore throat, cough, nasal; weekly mean of daily values | Kinsa Insights API | daily |
 
 Caveats you will see in the charts:
@@ -156,10 +163,10 @@ revisions (backfill) can be studied later. Harmonization uses the newest snapsho
 
 `data/harmonized/forecasts.csv` / `.parquet`: one row per source × model × reference date × horizon ×
 location × quantile (`source, signal, reference_date, target_end_date, horizon, location, abbr, quantile,
-value, snapshot`). FluX: `signal` is the model (`mean_ensemble`, ...); pick more models with
-`config.json` `{"flux": {"models": ["mean-ensemble", "median-ensemble"]}}` or
-`pull/pull_flux.py --models ...`. The FluX pull keeps a small clone in `data/raw/flux/_repo` and stores only
-new or changed forecast files (gzipped) in each snapshot. The FluSight ensemble is `source=flusight_models,
+value, snapshot`). `source=flux` is the submitted ensemble; `source=flux_preview` has one `signal` per FluX method
+(`arima`, `enkf`, `timesfm`, ...), this season only. All earlier seasons are archived in `data/raw/flux_preview/`,
+which also holds a small clone of the repository (`_repo`). Pulls store only new or changed files (gzipped).
+The FluSight ensemble is `source=flusight_models,
 signal=ensemble`.
 
 ### Forecast scores (`forecast_scores`)
@@ -234,7 +241,8 @@ therefore never holds up the public pages. `python weekly.py --help` lists the o
 `--skip-kinsa`, ...). To do one dashboard by hand, step by step, see
 [docs/PUBLISHING.md](docs/PUBLISHING.md).
 
-**When.** Run it on **Wednesday after 5 pm** and **Friday after 2 pm** (Eastern). Sources with nothing
+**When.** Run it on **Wednesday after 5 pm** (forecasts to review), **Thursday after 9 am** (submitted forecasts)
+and **Friday after 2 pm** (Eastern). Sources with nothing
 new are skipped and an unchanged page is not republished, so an extra run does no harm. After a holiday,
 run again on Monday: ILINet and others can be late.
 
@@ -242,8 +250,9 @@ run again on Monday: ILINet and others can be late.
 |---|---|---|
 | Tue ~4:30 pm | VDH ED and urgent-care visits | Virginia |
 | Wed by ~1:15 pm | FluSight targets, NHSN HRD, NSSP | national |
-| Wed afternoon or evening | FluX forecasts | national |
-| Thu morning | FluSight ensemble | national |
+| Wed afternoon, sometimes evening | FluX forecast preview (private page only) | national |
+| Wed 8 pm to midnight | FluX forecasts, once submitted to CDC | national |
+| Thu by ~8:30 am | FluSight ensemble | national |
 | Fri by noon | FluSurv-NET, ILINet | national |
 | daily | Kinsa (private pages only) | both |
 | irregular | VDH-FluX forecasts | Virginia |
@@ -282,8 +291,10 @@ same job. Run `scrontab -e` and add (times are Eastern):
 #SCRON --time=04:00:00 --cpus-per-task=1 --mem=8G
 #SCRON --output=/project/bii_nssac/people/bl4zc/flu-dashboard/data/slurm.log --open-mode=append
 #SCRON --mail-type=FAIL,TIME_LIMIT
-0 17 * * 3,5  cd /project/bii_nssac/people/bl4zc/flu-dashboard && /path/to/python-with-pandas weekly.py
+0 9,17 * * 3-5  cd /project/bii_nssac/people/bl4zc/flu-dashboard && /path/to/python-with-pandas weekly.py
 ```
+
+(9 am and 5 pm, Wednesday to Friday: one entry covers all three runs, and the extra ones find nothing new.)
 
 Give the full path of the Python: a scheduled job starts with a bare environment. The job publishes as
 whoever owns the schedule, with their GitHub SSH key (no passphrase prompt is possible) and their Kinsa

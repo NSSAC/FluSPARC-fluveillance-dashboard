@@ -22,9 +22,11 @@ page, `./publish_pages.sh --va` for Virginia. Each run touches only its own page
 
 `dashboard/index.html` and `dashboard/va/index.html` (with Kinsa) stay on the cluster for the team.
 
-The **FluX forecasts** *are* in the public page (they are published weekly). Their repository is private,
-so whoever runs `./publish_pages.sh --update` needs an SSH key with read access to
-`NSSAC/FluX-forecasting` (and `NSSAC/VDH-FluX-forecasting` for `--va`); without it the FluX pull is skipped and the last pulled forecasts are used.
+The public page shows the **FluX forecasts as submitted to CDC**: they are read from the FluSight hub, so a forecast
+cannot appear before its submission (usually Wednesday 8-9 pm). The *FluX forecast preview*, with every method before
+submission, is marked internal and is never in a public build. It needs an SSH key with read access to
+`NSSAC/FluX-forecasting`, and the Virginia forecasts one to `NSSAC/VDH-FluX-forecasting`; without it that pull fails,
+is reported, and the last pulled forecasts are used.
 The FluSight ensemble (the baseline for the forecast scores) and the NHSN revision history come from the
 public FluSight hub; the revision file is a ~100 MB download each Wednesday.
 
@@ -169,7 +171,7 @@ git -C .pages push origin gh-pages
 1. Open the page you published (addresses at the top). Reload without the cache
    (Ctrl+Shift+R or Cmd+Shift+R). Pages can take 1-2 minutes to update after a push.
 2. The header should say **public build** and the expected **data through** date.
-3. *About the sources* must not list Kinsa. National: FluSight targets, NHSN HRD, NSSP, ILINet, FluSurv-NET,
+3. *About the sources* must not list Kinsa or the FluX forecast preview. National: FluSight targets, NHSN HRD, NSSP, ILINet, FluSurv-NET,
    FluX and the FluSight ensemble. Virginia: the VDH visits (influenza, COVID-19, RSV, all respiratory) and FluX Virginia.
 4. **Actions** tab: GitHub runs a "pages build and deployment" job for each push to `gh-pages`. A red X
    there means the deployment failed; open it for the reason.

@@ -12,7 +12,7 @@
   --grid: #e1e0d9; --axis: #c3c2b7; --ring: rgba(11,11,11,0.10); --accent: #2a78d6;
   --wash: rgba(11,11,11,0.06); --logo-bg: transparent;
   --s0: #2a78d6; --s1: #eb6834; --s2: #1baf7a; --s3: #eda100; --s4: #e87ba4; --s5: #008300;
-  --s6: #6250d6; --s7: #e34948;
+  --s6: #6250d6; --s7: #e34948; --s8: #0e7c86;
   --dv0: #1c5cab; --dv1: #86b6ef; --dv2: #e1e0d9; --dv3: #f3a5a4; --dv4: #e34948; --dv5: #a32d2d;
   --sq0: #cde2fb; --sq1: #9ec5f4; --sq2: #6da7ec; --sq3: #3987e5; --sq4: #256abf; --sq5: #0d366b;
 }
@@ -23,7 +23,7 @@
     --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10); --accent: #3987e5;
     --wash: rgba(255,255,255,0.08); --logo-bg: #f0efec;
     --s0: #3987e5; --s1: #d95926; --s2: #199e70; --s3: #c98500; --s4: #d55181; --s5: #0ca30c;
-    --s6: #9085e9; --s7: #e66767;
+    --s6: #9085e9; --s7: #e66767; --s8: #55c8d4;
     --dv0: #6da7ec; --dv1: #1f4f8f; --dv2: #383835; --dv3: #7d2f2f; --dv4: #c94848; --dv5: #f08a8a;
     --sq0: #0d366b; --sq1: #184f95; --sq2: #256abf; --sq3: #3987e5; --sq4: #6da7ec; --sq5: #b7d3f6;
   }
@@ -34,7 +34,7 @@
   --grid: #2c2c2a; --axis: #383835; --ring: rgba(255,255,255,0.10); --accent: #3987e5;
   --wash: rgba(255,255,255,0.08); --logo-bg: #f0efec;
   --s0: #3987e5; --s1: #d95926; --s2: #199e70; --s3: #c98500; --s4: #d55181; --s5: #0ca30c;
-  --s6: #9085e9; --s7: #e66767;
+  --s6: #9085e9; --s7: #e66767; --s8: #55c8d4;
   --dv0: #6da7ec; --dv1: #1f4f8f; --dv2: #383835; --dv3: #7d2f2f; --dv4: #c94848; --dv5: #f08a8a;
   --sq0: #0d366b; --sq1: #184f95; --sq2: #256abf; --sq3: #3987e5; --sq4: #6da7ec; --sq5: #b7d3f6;
 }
@@ -133,6 +133,25 @@ body.tiled .mlk i.none { border: 0; background: var(--grid); }
 .sig[aria-pressed="true"] { color: var(--ink); border-color: var(--ink2); background: var(--wash); }
 .sig[aria-pressed="false"] svg { opacity: .4; }
 .sig.na { text-decoration: line-through; color: var(--muted); }
+.src.many { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }   /* many signals: a strip over the full width */
+.src.many .sigs { display: contents; }
+.siggrp { font-size: 11px; color: var(--muted); margin: 0 1px 0 8px; }
+.sig.cyc { outline: 2px solid var(--accent); outline-offset: 0; color: var(--ink); }
+.cycbtn { font-size: 11px; padding: 0 7px; margin-left: 6px; line-height: 18px; }
+#cycle { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 0 0; padding: 4px 10px; font-size: 12px;
+  background: var(--surface); border: 1px solid var(--ring); border-radius: 8px; }
+#cycle[hidden] { display: none; }
+#cycle.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+#cycle button { font-size: 12px; padding: 1px 9px; }
+#cycle button:disabled { opacity: .4; cursor: default; }
+#cycplay { min-width: 76px; font-weight: 650; }
+#cycname { min-width: 170px; text-align: center; font-weight: 650; }
+#cycname small { font-weight: 400; color: var(--ink2); margin-left: 4px; }
+#cycle label { display: inline-flex; align-items: center; gap: 5px; color: var(--ink2); }
+#cycle input[type=range] { width: 110px; padding: 0; border: 0; background: none; accent-color: var(--accent); }
+#cycle input[type=checkbox] { width: auto; padding: 0; accent-color: var(--accent); }
+#cycspeed { font-variant-numeric: tabular-nums; min-width: 34px; }
+#cychint { flex: 1 1 0; min-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 11px; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-top: 10px; }
 .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--ring); border-radius: 6px; overflow: hidden; vertical-align: middle; }
 .seg button { border: 0; border-radius: 0; border-right: 1px solid var(--ring); }
@@ -160,6 +179,7 @@ body.tiled .mlk i.none { border: 0; background: var(--grid); }
 .ro-head button { font-size: 11px; padding: 0 7px; line-height: 18px; }
 .ro-body { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(165px, 100%), 1fr)); gap: 3px 12px;
   padding: 3px 8px 4px; max-height: 142px; overflow-y: auto; overscroll-behavior: contain; }
+.ro-body.many { grid-template-columns: repeat(auto-fill, minmax(min(245px, 100%), 1fr)); }   /* room for the method names */
 #readout.collapsed .ro-body { display: none; }
 .ro-col { min-width: 0; }
 .ro-src { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 650; color: var(--ink2); line-height: 15px;
@@ -245,6 +265,17 @@ summary { cursor: pointer; font-weight: 650; }
       <span><button id="csv" title="download the series in view as CSV">Download CSV</button></span>
     </div>
   </div>
+  <div id="cycle" role="group" aria-label="cycle through forecast methods" hidden>
+    <span class="lbl" id="cycsrc"></span>
+    <button id="cycplay" title="show the methods one after another (C); the selected ones, or all if fewer than two are selected">▶ Cycle</button>
+    <button id="cycprev" title="previous method ( [ )" aria-label="previous method">◀</button>
+    <span id="cycname"></span>
+    <button id="cycnext" title="next method ( ] )" aria-label="next method">▶</button>
+    <label title="seconds per method">speed <input type="range" id="cycrange" min="0.5" max="4" step="0.25" aria-label="seconds per method"><span id="cycspeed"></span></label>
+    <label id="cyckeepbox"><input type="checkbox" id="cyckeep"><span id="cyckeeptxt"></span></label>
+    <button id="cycstop" title="back to the selection (C or Esc)">Stop</button>
+    <span id="cychint"></span>
+  </div>
   <div id="note"></div>
   <div id="chartzone">
     <div class="chartwrap" id="chartwrap">
@@ -302,6 +333,7 @@ var DATES = [];
 for (var i = 0; i < D.nweeks; i++) DATES.push(wdate(i));
 var LAST = D.nweeks - 1;
 var DASH = ["solid", "dash", "dot", "dashdot", "longdash", "longdashdot"];
+var SYMS = ["circle", "diamond"];     // with more than 6 signals the line styles repeat, with another marker
 var SVGDASH = {solid: "", dash: "6,3", dot: "1.5,3", dashdot: "6,3,1.5,3", longdash: "10,3", longdashdot: "10,3,1.5,3"};
 
 // ---------------------------------------------------------------- seasons (MMWR week 30 -> week 29)
@@ -320,7 +352,7 @@ D.sources.forEach(function (src) {
   src.signals.forEach(function (s, k) {
     var sid = src.key + "." + s.key;
     SIG[sid] = {sid: sid, src: src, key: s.key, label: s.label, unit: s.unit, desc: s.description,
-                slot: src.slot, dash: DASH[k % DASH.length], last: s.last_week, def: s["default"],
+                slot: src.slot, dash: DASH[k % DASH.length], sym: SYMS[Math.floor(k / DASH.length) % SYMS.length], last: s.last_week, def: s["default"],
                 kind: src.kind || "series", target: src.target || null};
     ORDER.push(sid);
   });
@@ -403,7 +435,7 @@ function load() {
 
 // ---------------------------------------------------------------- helpers
 function css(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
-function color(slot) { return css("--s" + (slot % 8)); }
+function color(slot) { return css("--s" + (slot % 9)); }
 function el(tag, attrs, text) {
   var e = document.createElement(tag);
   for (var k in (attrs || {})) e.setAttribute(k, attrs[k]);
@@ -412,11 +444,12 @@ function el(tag, attrs, text) {
 }
 var NS = "http://www.w3.org/2000/svg";
 function sv(tag, attrs) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
-function dashSvg(slot, dash) {
+function dashSvg(slot, dash, sym) {
   var svg = sv("svg", {width: "22", height: "8", "aria-hidden": "true"});
   var l = sv("line", {x1: "1", y1: "4", x2: "21", y2: "4", stroke: color(slot), "stroke-width": "2.2"});
   if (SVGDASH[dash]) l.setAttribute("stroke-dasharray", SVGDASH[dash]);
   svg.appendChild(l);
+  if (sym === "diamond") svg.appendChild(sv("path", {d: "M11 0.6L14.4 4L11 7.4L7.6 4Z", fill: color(slot)}));
   return svg;
 }
 function isCount(unit) { return /^Admissions/.test(unit); }
@@ -457,13 +490,18 @@ function getSeries(sid, loc) { return (D.series[loc] || {})[sid] || null; }   //
 function isFc(sid) { return SIG[sid] && SIG[sid].kind === "forecast"; }
 function dIdx(d) { return idxOf(Date.parse(d + "T00:00:00Z")); }
 function fcByRef(sid, loc) { return ((FC[sid] || {}).data || {})[loc] || null; }   // {reference_date: [h0, rows]}
+function lastRef(sid, loc) { var by = fcByRef(sid, loc); return by ? Object.keys(by).sort().pop() : null; }
 function fcRef(sid, loc) {   // the forecast to draw: made with data through the set week, else the latest
-  var by = fcByRef(sid, loc);
+  var by = fcByRef(sid, loc), r;
   if (!by) return null;
-  if (S.date) { var r = wdate(dIdx(S.date) + 1); return by[r] ? r : null; }
-  var refs = Object.keys(by).sort();
-  return refs[refs.length - 1];
+  if (S.date) r = wdate(dIdx(S.date) + 1);
+  else if (isMany(sid)) r = manySids(SIG[sid].src.key).map(function (o) { return lastRef(o, loc) || ""; }).sort().pop();   // all methods: the same date
+  else r = lastRef(sid, loc);
+  return by[r] ? r : null;
 }
+// a forecast source with more than three signals (the methods of the preview): several are drawn as labelled medians, and they can be cycled
+function isMany(sid) { return isFc(sid) && SIG[sid].src.signals.length > 3; }
+function manySids(key) { return ORDER.filter(function (sid) { return SIG[sid].src.key === key; }); }
 function rgba(hex, a) {
   var m = /^#?([0-9a-f]{6})$/i.exec((hex || "").trim());
   if (!m) return hex;
@@ -783,17 +821,29 @@ function buildSources() {
                                      : "internal team work: left out of the public build"}, why));
     }
     var lw = src.signals.reduce(function (m, s) { return s.last_week > m ? s.last_week : m; }, "");
+    var many = isMany(src.key + "." + src.signals[0].key), grp = "";
     head.appendChild(el("span", {"class": "when", title: (src.kind === "forecast" ? "latest reference date" : "latest week in the data") +
                         " · raw snapshot " + (src.snapshot || "?")},
-                        (src.kind === "forecast" ? "latest ref. " : "to ") + lw + " · " + src.cadence));
+                        (src.kind === "forecast" ? "latest ref. " : "to ") + lw + (many ? "" : " · " + src.cadence)));
+    if (many) {
+      card.classList.add("many");
+      var cb = el("button", {"class": "cycbtn", title: "show the methods one after another (C): the selected ones, or all if fewer than two are selected"}, "\u25b6 cycle");
+      cb.onclick = function () { if (CY.on && CY.src === src.key) cycStop(); else cycStart(src.key, true); };
+      head.appendChild(cb);
+    }
     card.appendChild(head);
     var sigs = el("div", {"class": "sigs"});
     src.signals.forEach(function (s) {
       var sid = src.key + "." + s.key, g = SIG[sid];
+      if (s.group && s.group !== grp) { grp = s.group; sigs.appendChild(el("div", {"class": "siggrp"}, grp)); }
       var sb = el("button", {"class": "sig", "data-sid": sid, "aria-pressed": "false", title: s.description + " [" + s.unit + "]"});
-      sb.appendChild(dashSvg(src.slot, g.dash));
+      sb.appendChild(dashSvg(src.slot, g.dash, many ? g.sym : null));
       sb.appendChild(document.createTextNode(s.label));
       sb.onclick = function () { toggleSignal(sid); };
+      if (many) {                     // several medians on the chart: the bands of the one under the mouse
+        sb.onmouseenter = function () { if (!CY.on && S.sel.indexOf(sid) >= 0) { CY.peek = sid; render(true); } };
+        sb.onmouseleave = function () { if (CY.peek) { CY.peek = null; render(true); } };
+      }
       sigs.appendChild(sb);
     });
     card.appendChild(sigs);
@@ -808,6 +858,7 @@ function markSources() {
       var sid = sbs[k].getAttribute("data-sid"), sel = S.sel.indexOf(sid) >= 0, has = isFc(sid) ? !!fcByRef(sid, S.loc) : !!getSeries(sid, S.loc);
       sbs[k].setAttribute("aria-pressed", sel ? "true" : "false");
       sbs[k].classList.toggle("na", !has);
+      sbs[k].classList.toggle("cyc", CY.on && CY.cur === sid);
       sbs[k].title = SIG[sid].desc + " [" + SIG[sid].unit + "]" + (has ? "" : " — not reported for " + S.loc);
       if (sel) on = true;
     }
@@ -901,6 +952,88 @@ function step(d) {
   setLoc(L[(j + d + L.length) % L.length].code);
 }
 
+// ---------------------------------------------------------------- cycling through the methods of a forecast source
+// CY.on: one method is shown at a time (play = advancing by itself). The selection S.sel is not touched, so stopping goes back to it.
+var CY = {on: false, play: false, src: null, cur: null, peek: null, hold: false, timer: null, speed: 1.5, keep: true, h: 0};
+try { var cy0 = JSON.parse(localStorage.getItem(STORE + "-cycle") || "{}");
+  if (cy0.speed >= 0.5 && cy0.speed <= 4) CY.speed = cy0.speed; if (cy0.keep === false) CY.keep = false; } catch (e) {}
+function cycSave() { try { localStorage.setItem(STORE + "-cycle", JSON.stringify({speed: CY.speed, keep: CY.keep})); } catch (e) {} }
+function cycSource() {               // the source the player works on: the one cycling, else the first one switched on that has many methods
+  if (CY.on) return CY.src;
+  var on = S.sel.filter(isMany)[0];
+  return on ? SIG[on].src.key : null;
+}
+function cycList() {                 // the selected methods, or all when fewer than two are selected; only those with a forecast to show
+  var all = manySids(CY.src).filter(function (sid) { return fcRef(sid, S.loc); });
+  var mine = all.filter(function (sid) { return S.sel.indexOf(sid) >= 0; });
+  return mine.length > 1 ? mine : all;
+}
+function cycRef() {                  // the source's main ensemble, kept on the chart for comparison
+  var d = manySids(CY.src).filter(function (sid) { return SIG[sid].def && fcRef(sid, S.loc); });
+  return d[0] || null;
+}
+function cycStart(key, play) {
+  CY.src = key; CY.on = true; CY.play = play; CY.hold = false; CY.peek = null; CY.h = 0;
+  var L = cycList(), sel = L.filter(function (sid) { return S.sel.indexOf(sid) >= 0; });
+  CY.cur = (sel.length === 1 ? sel : L)[0] || null;
+  cycTick(); render(true);
+}
+function cycStop() {
+  clearTimeout(CY.timer); CY.on = CY.play = false; CY.cur = null; $("robody").style.minHeight = "";
+  render(true);
+}
+function cycTick() {
+  clearTimeout(CY.timer);
+  if (CY.on && CY.play) CY.timer = setTimeout(function () { if (!CY.hold) cycMove(1); cycTick(); }, CY.speed * 1000);
+}
+function cycMove(d) {
+  var L = cycList(), k = L.indexOf(CY.cur);
+  if (!L.length) return;
+  CY.cur = L[(k + d + L.length) % L.length];
+  render(true);
+}
+function cycStep(d) {                // by hand: stops the automatic advance
+  var key = cycSource();
+  if (!key) return;
+  if (!CY.on) { cycStart(key, false); return; }
+  CY.play = false; clearTimeout(CY.timer); cycMove(d);
+}
+function cycToggle() {
+  if (CY.on) { cycStop(); return; }
+  var key = cycSource(), any = D.sources.filter(function (s) { return isMany(s.key + "." + s.signals[0].key); })[0];
+  if (key || any) cycStart(key || any.key, true);
+}
+function cycSync() {                 // the player bar; also keeps the method shown valid when the state, date or selection changes
+  var key = cycSource(), bar = $("cycle");
+  bar.hidden = !key;
+  var cbs = document.querySelectorAll(".cycbtn");
+  for (var c = 0; c < cbs.length; c++) cbs[c].textContent = CY.on ? "\u25a0 stop" : "\u25b6 cycle";
+  if (!key) return;
+  var L = [];
+  if (CY.on) { L = cycList(); if (L.indexOf(CY.cur) < 0) CY.cur = L[0] || null; }
+  bar.classList.toggle("on", CY.on);
+  $("cycsrc").textContent = D.sources.filter(function (s) { return s.key === key; })[0].label;
+  $("cycplay").textContent = CY.on && CY.play ? "\u2759\u2759 Pause" : CY.on ? "\u25b6 Resume" : "\u25b6 Cycle";
+  $("cycstop").disabled = !CY.on;
+  var nm = $("cycname"); nm.textContent = "";
+  if (CY.on && CY.cur) { nm.appendChild(document.createTextNode(SIG[CY.cur].label)); nm.appendChild(el("small", {}, (L.indexOf(CY.cur) + 1) + " of " + L.length)); }
+  else if (CY.on) nm.textContent = "no forecast to show";
+  else {
+    var n = S.sel.filter(function (sid) { return SIG[sid].src.key === key; }).length;
+    nm.appendChild(el("small", {}, n > 1 ? "the " + n + " selected methods" : "all methods"));
+  }
+  $("cycrange").value = CY.speed; $("cycspeed").textContent = CY.speed + " s";
+  var d = manySids(key).filter(function (sid) { return SIG[sid].def; })[0];
+  $("cyckeepbox").style.display = d ? "" : "none";
+  $("cyckeep").checked = CY.keep; $("cyckeeptxt").textContent = d ? "keep " + SIG[d].label.toLowerCase() : "";
+  cycHint();
+}
+function cycHint() {
+  $("cychint").textContent = CY.on && CY.play && CY.hold ? "held while the mouse is on the chart" :
+    "C starts / stops \u00b7 [ ] step \u00b7 Shift+\u2190 \u2192 changes state, \u2190 \u2192 the date, also while cycling";
+}
+function cycHold(h) { if (CY.hold !== h) { CY.hold = h; if (CY.on && CY.play) cycHint(); } }
+
 // ---------------------------------------------------------------- chart
 function seasonLines(ys) {
   var shapes = [], ann = [];
@@ -914,14 +1047,17 @@ function seasonLines(ys) {
   });
   return {shapes: shapes, ann: ann};
 }
-function render() {
-  markLoc(); markSources(); markSeasons(); markSeg("axis", S.axis); markSeg("view", S.view); save();
+function render(frame) {             // frame: only the forecast drawn has changed (cycling, pointing at a chip)
+  cycSync();
+  markSources();
+  if (!frame) { markLoc(); markSeasons(); markSeg("axis", S.axis); markSeg("view", S.view); save(); }
   var ys = years(), bl = blocks();
   var overlay = S.view === "overlay" && ys.length > 1;
   var bold = ys[ys.length - 1];                         // overlay: the latest selected season is the bold one
   var base = idxOf(wk30(CURY));                        // overlay x positions are this season's weeks
   var sel = selected(), missing = [], empty = [];
   var groups = [], groupOf = {}, past = [], current = [], labels = [], rows = [], fcSel = [], fcNotes = [], bands = [];
+  var ink = css("--ink"), ink2 = css("--ink2"), grid = css("--grid"), axisc = css("--axis"), surf = css("--surface"), muted = css("--muted");
   var gmax = {}, ytop = {};          // per y-axis: largest observed value plotted; capped top for forecast bands
   function groupFor(gk, g) {
     if (!(gk in groupOf)) { groupOf[gk] = groups.length; groups.push({key: gk, unit: g.unit, label: g.label, slots: {}}); }
@@ -939,7 +1075,7 @@ function render() {
 
   sel.forEach(function (sid) {
     var g = SIG[sid];
-    if (isFc(sid)) { fcSel.push(sid); return; }
+    if (isFc(sid)) { if (!CY.on || g.src.key !== CY.src) fcSel.push(sid); return; }
     if (!getSeries(sid, S.loc)) { missing.push(g.label); return; }
     // pieces: one per season in overlay, one overall otherwise
     var pieces = [];
@@ -1028,13 +1164,34 @@ function render() {
     if (S.date && !known) fcNotes.unshift("No archived NHSN release with data through " + S.date + " (releases are archived from " + VT.through[0] + ").");
   }
 
-  // forecasts: median line + 50% and 95% bands, on the axis of the signal they predict
-  var fcTraces = [];
+  // forecasts: median line + 50% and 95% bands, on the axis of the signal they predict. Roles:
+  //   full    line and bands (the usual case)
+  //   line    several methods of one source: its median, in its line style, named at the end; bands while its chip is pointed at
+  //   cycling: "full" for the method shown, "ghost" (grey median) for the others, "ref" (dotted median) for the ensemble that is kept;
+  //            forecasts of other sources step back to their medians ("plain")
+  var fcTraces = [], ends = [], roles = {}, cycNote = null;
+  var nMany = {};
+  fcSel.forEach(function (sid) { if (isMany(sid) && fcRef(sid, S.loc)) nMany[SIG[sid].src.key] = (nMany[SIG[sid].src.key] || 0) + 1; });
   fcSel.forEach(function (sid) {
-    var g = SIG[sid], by = fcByRef(sid, S.loc);
+    roles[sid] = CY.on ? "plain" : (nMany[SIG[sid].src.key] || 0) > 1 ? (CY.peek === sid ? "peek" : "line") : "full";
+  });
+  var shown = fcSel.slice();
+  if (CY.on) {
+    var list = cycList(), keepRef = CY.keep ? cycRef() : null;
+    list.forEach(function (sid) { if (sid !== CY.cur && sid !== keepRef) { fcSel.push(sid); roles[sid] = "ghost"; } });
+    if (keepRef && keepRef !== CY.cur) { fcSel.push(keepRef); roles[keepRef] = "ref"; }
+    if (CY.cur) { fcSel.push(CY.cur); roles[CY.cur] = "full"; shown.push(CY.cur); }
+  }
+  // draw order: what matters most last
+  var Z = {ghost: 0, plain: 1, line: 2, ref: 3, peek: 4, full: 4};
+  var order = fcSel.slice().sort(function (a, b) { return Z[roles[a]] - Z[roles[b]] || fcSel.indexOf(a) - fcSel.indexOf(b); });
+  var fixTop = CY.on || Object.keys(nMany).some(function (k) { return nMany[k] > 1; });   // one axis for all frames and all methods
+  var manyNotes = {}, rowsOf = {};
+  order.forEach(function (sid) {
+    var g = SIG[sid], by = fcByRef(sid, S.loc), role = roles[sid], many = isMany(sid);
     if (!by) { missing.push(g.label); return; }
     var ref = fcRef(sid, S.loc);
-    if (!ref) { fcNotes.push(g.label + ": no forecast was made with data through " + S.date + "."); return; }
+    if (!ref) { fcNotes.push(g.label + (S.date ? ": no forecast was made with data through " + S.date + "." : ": no forecast for the latest reference date.")); return; }
     var e = by[ref], h0 = e[0], qs = e[1], ri = dIdx(ref), dataY = seasonOf(ri - 1);
     if (ys.indexOf(dataY) < 0) { fcNotes.push(g.label + " (reference date " + ref + ") is in " + slabel(dataY) + ", which is not selected."); return; }
     var tgt = g.target && SIG[g.target] ? g.target : null;
@@ -1046,10 +1203,12 @@ function render() {
       scale = mx ? 100 / mx : 1;
     }
     // a very wide 95% band would flatten everything else: cap the axis at 2x the observed peak
-    var cap = peak ? 2 * peak * scale : Infinity, top95 = 0, clipped = false;
-    qs.forEach(function (q) { top95 = Math.max(top95, q[4] * scale); });
-    if (top95 > cap) {
-      clipped = true;
+    var cap = peak ? 2 * peak * scale : Infinity, top95 = 0, topMed = 0, clipped = false;
+    qs.forEach(function (q) { top95 = Math.max(top95, q[4] * scale); topMed = Math.max(topMed, q[2] * scale); });
+    if (top95 > cap) clipped = true;
+    if (fixTop) {                     // also room for every median, up to 4x the observed peak
+      ytop[yaxis] = Math.max(ytop[yaxis] || 0, gmax[yaxis] || 0, Math.min(top95, cap), Math.min(topMed, 2 * cap));
+    } else if (clipped) {
       ytop[yaxis] = Math.max(ytop[yaxis] || 0, cap, gmax[yaxis] || 0);
     } else if (S.axis === "peak" && top95 > 100) {
       ytop[yaxis] = Math.max(ytop[yaxis] || 0, top95);           // the % axis is fixed at 105: make room
@@ -1061,31 +1220,56 @@ function render() {
       xs.push(wdate(overlay ? base + ti - off : ti));
       lo95.push(q[0] * scale); lo50.push(q[1] * scale); med.push(q[2] * scale); hi50.push(q[3] * scale); hi95.push(q[4] * scale);
     });
-    var col = color(g.slot), back = xs.slice().reverse(), isBase = g.src.baseline === g.key;
-    [[lo95, hi95, isBase ? 0.12 : 0.25, "95%"], [lo50, hi50, isBase ? 0.24 : 0.5, "50%"]].forEach(function (b) {
+    var col = color(g.slot), back = xs.slice().reverse(), isBase = g.src.baseline === g.key, banded = role === "full" || role === "peek";
+    if (banded) [[lo95, hi95, isBase ? 0.12 : 0.25, "95%", 5], [lo50, hi50, isBase ? 0.24 : 0.5, "50%", 11]].forEach(function (b) {
+      if (xs.length === 1) {          // a single horizon has no area: draw its intervals as bars
+        fcTraces.push({type: "scatter", mode: "lines", x: [xs[0], xs[0]], y: [b[0][0], b[1][0]], line: {color: rgba(col, 0.5), width: b[4]},
+                       hoverinfo: "skip", yaxis: yaxis, showlegend: false, name: g.label + " " + b[3]});
+        return;
+      }
       fcTraces.push({type: "scatter", mode: "lines", x: xs.concat(back), y: b[1].concat(b[0].slice().reverse()),
                      fill: "toself", fillcolor: rgba(col, b[2]), line: {width: 0}, hoverinfo: "skip", yaxis: yaxis,
                      showlegend: false, name: g.label + " " + b[3]});
     });
-    fcTraces.push({type: "scatter", mode: "lines+markers", x: xs, y: med, yaxis: yaxis, hoverinfo: "skip", showlegend: false,
-                   name: g.label + " median", line: {color: col, width: 2, dash: isBase ? "dot" : "solid"}, marker: {size: 5, color: col}});
-    var r = roRow(g, shortLabel(g), false);
-    if (isBase) r.dash = "dot";
-    r.fc = true;
-    r.sub = "ref. " + shortDate(ref) + " · data to " + shortDate(wdate(ri - 1));
+    var dash = isBase || role === "ref" ? "dot" : (role === "line" || role === "peek" ? g.dash : "solid");
+    var single = xs.length === 1;
+    fcTraces.push({type: "scatter", mode: (role === "ghost" || role === "ref") && !single ? "lines" : "lines+markers", x: xs, y: med, yaxis: yaxis,
+                   hoverinfo: "skip", showlegend: false, name: g.label + " median", opacity: role === "ghost" ? 0.55 : role === "plain" ? 0.6 : 1,
+                   line: {color: role === "ghost" ? muted : col, width: role === "ghost" ? 1.2 : role === "full" && many ? 2.6 : 2, dash: dash},
+                   marker: {size: role === "ghost" ? 4 : g.sym === "diamond" && role === "line" ? 7 : 5, color: role === "ghost" ? muted : col,
+                            symbol: role === "line" || role === "peek" ? g.sym : "circle"}});
+    if (many && role !== "ghost" && (role !== "full" || CY.on)) ends.push({x: xs[xs.length - 1], y: med[med.length - 1], yref: yaxis, text: g.label, bold: banded});
+    if (clipped && banded && !CY.on) manyNotes.clip = "The 95% band runs above the chart (the axis stops at twice the highest observed value in view); the panel below gives its full range.";
+    if (role === "ghost") { cycNote = cycNote || ref; return; }
+    var r = roRow(g, shortLabel(g), false), mine = rowsOf[sid] = [r];
+    r.dash = dash;
+    if (role === "line" || role === "peek") r.sym = g.sym;
+    r.fc = true; r.subKey = g.src.key + ref;
+    r.sub = "ref. " + shortDate(ref) + " \u00b7 data to " + shortDate(wdate(ri - 1));
     r.title = g.label + ": median and 50% interval (reference date " + ref + ")";
-    var r95 = roRow(g, "95% interval", false);
-    r95.fc = true; r95.fc95 = true; r95.title = g.label + ": 95% interval (reference date " + ref + ")";
-    xs.forEach(function (x, k) {
-      r.vals[x] = [med[k], qs[k][2], qs[k][1], qs[k][3]]; r.xs.push(x);
-      r95.vals[x] = [hi95[k], qs[k][2], qs[k][0], qs[k][4]]; r95.xs.push(x);
-    });
-    r95.yaxis = yaxis;
-    rows.push(r, r95);
-    fcNotes.push(g.label + ", reference date " + ref + " (data through " + wdate(ri - 1) + "): line = median, bands = 50% and 95% intervals" +
-                 (S.date ? "." : "; set an earlier date (\u2190 or space at the mouse) to see the forecast made then."));
-    if (clipped) fcNotes.push("The 95% band runs above the chart (the axis stops at twice the highest observed value in view); the panel below gives its full range.");
+    xs.forEach(function (x, k) { r.vals[x] = [med[k], qs[k][2], qs[k][1], qs[k][3]]; r.xs.push(x); });
+    if (role === "full") {
+      var r95 = roRow(g, "95% interval", false);
+      r95.fc = true; r95.fc95 = true; r95.title = g.label + ": 95% interval (reference date " + ref + ")"; r95.yaxis = yaxis;
+      xs.forEach(function (x, k) { r95.vals[x] = [hi95[k], qs[k][2], qs[k][0], qs[k][4]]; r95.xs.push(x); });
+      mine.push(r95);
+    }
+    if (CY.on) { if (many && g.src.key === CY.src) cycNote = ref; }
+    else if (role === "full") {
+      fcNotes.push(g.label + ", reference date " + ref + " (data through " + wdate(ri - 1) + "): line = median, bands = 50% and 95% intervals" +
+                   (S.date ? "." : "; set an earlier date (\u2190 or space at the mouse) to see the forecast made then."));
+    } else manyNotes[g.src.key] = g.src.label + ", reference date " + ref + " (data through " + wdate(ri - 1) + "): medians of the selected methods, named at the end of each line. " +
+      "Point at a method's button for its 50% and 95% bands, or press C to cycle through them.";
   });
+  fcSel.filter(function (sid) { return rowsOf[sid] && roles[sid] !== "ref"; }).concat(fcSel.filter(function (sid) { return rowsOf[sid] && roles[sid] === "ref"; }))
+    .forEach(function (sid) { rows = rows.concat(rowsOf[sid]); });
+  Object.keys(manyNotes).forEach(function (k) { fcNotes.push(manyNotes[k]); });
+  if (CY.on) {                        // the same text for every frame, so the chart does not move
+    fcNotes = fcNotes.filter(function (x) { return /published|archived/.test(x); });
+    if (cycNote) fcNotes.push("Cycling, reference date " + cycNote + " (data through " + wdate(dIdx(cycNote) - 1) +
+      "): the named method with its 50% and 95% bands; grey = the others' medians" + (CY.keep && cycRef() ? "; dotted = " + SIG[cycRef()].label : "") +
+      ". The axis is fixed, so a very wide band can run off the top.");
+  }
   var traces = bands.concat(past, current, fcTraces);       // bands under everything; current season, then forecasts, on top
 
   var notes = [];
@@ -1100,7 +1284,6 @@ function render() {
     notes.push("FluSurv-NET 'US' is the surveillance network's catchment (~9% of the population), not a national estimate.");
   $("note").textContent = notes.join("  ");
 
-  var ink2 = css("--ink2"), grid = css("--grid"), axisc = css("--axis"), surf = css("--surface"), muted = css("--muted");
   var W = $("chart").clientWidth || 900, n = Math.max(groups.length, 1);
   var layout = {
     paper_bgcolor: surf, plot_bgcolor: surf, font: {family: "system-ui, -apple-system, Segoe UI, sans-serif", size: 12, color: ink2},
@@ -1203,6 +1386,40 @@ function render() {
   });
   RO.ytop = ytop;
   if (!groups.length) layout.yaxis = {visible: false};
+  nameForecasts();
+  // names at the end of the median lines, pushed apart where they would overlap, and the method being shown while cycling
+  function nameForecasts() {
+    var H = parseFloat($("chart").style.height) || $("chart").clientHeight || 540, byAxis = {};
+    if (ends.length && !overlay) {    // room for the names: extend the time axis with an invisible point
+      var first = null, last = ends.map(function (e) { return e.x; }).sort().pop();
+      traces.forEach(function (tr) { tr.x.forEach(function (x) { if (x && (!first || x < first)) first = x; }); });
+      var weeks = (bl.length > 1 ? 52 * ys.length : dIdx(last) - dIdx(first)) * 120 / Math.max(300, W - 130);
+      traces.push({type: "scatter", mode: "markers", x: [wdate(dIdx(last) + Math.ceil(weeks))], y: [0], yaxis: ends[0].yref, opacity: 0, hoverinfo: "skip", showlegend: false});
+    }
+    ends.forEach(function (e) { (byAxis[e.yref] = byAxis[e.yref] || []).push(e); });
+    Object.keys(byAxis).forEach(function (ya) {
+      var ax = layout[ya === "y" ? "yaxis" : "yaxis" + ya.slice(1)], d = ax && ax.domain || [0, 1], top = ax && ax.range ? ax.range[1] : 0;
+      var px = top ? (H - 66) * (d[1] - d[0]) / top : 0, E = byAxis[ya].sort(function (a, b) { return a.y - b.y; }), gapPx = 14;
+      E.forEach(function (e, k) { e.want = Math.min(e.y, top || e.y) * px; e.p = k && px ? Math.max(e.want, E[k - 1].p + gapPx) : e.want; });
+      for (var it = 0; it < 30 && px; it++) {          // centre each run of touching names on its lines
+        for (var a = 0; a < E.length;) {
+          var b = a; while (b + 1 < E.length && E[b + 1].p - E[b].p < gapPx + 0.01) b++;
+          var s = 0; for (var q = a; q <= b; q++) s += E[q].want - E[q].p;
+          var room = a ? E[a].p - E[a - 1].p - gapPx : E[a].p, mv = Math.max(-room, s / (b - a + 1));
+          for (q = a; q <= b; q++) E[q].p += mv;
+          a = b + 1;
+        }
+        for (var z = 1; z < E.length; z++) E[z].p = Math.max(E[z].p, E[z - 1].p + gapPx);
+      }
+      E.forEach(function (e) {
+        layout.annotations.push({x: e.x, y: Math.min(e.y, top || e.y), xref: "x", yref: ya, xanchor: "left", yanchor: "middle", xshift: 7, yshift: e.p - e.want,
+          showarrow: false, text: e.bold ? "<b>" + e.text + "</b>" : e.text, font: {size: 11, color: e.bold ? ink : ink2}});
+      });
+    });
+    if (CY.on && CY.cur) layout.annotations.push({xref: "paper", yref: "paper", x: (layout.xaxis.domain || [0, 1])[0], y: 1, xanchor: "left", yanchor: "top",
+      xshift: 10, yshift: -4, showarrow: false, align: "left", bgcolor: surf, opacity: 0.92, borderpad: 3,
+      text: "<b>" + SIG[CY.cur].label + "</b>", font: {size: 24, color: color(SIG[CY.cur].slot)}});
+  }
   Plotly.react("chart", traces, layout, {responsive: true, displaylogo: false,
     modeBarButtonsToRemove: ["select2d", "lasso2d", "autoScale2d"],
     toImageButtonOptions: {filename: "flu-surveillance-" + S.loc, scale: 2}});
@@ -1210,8 +1427,8 @@ function render() {
   RO.base = base;
   buildReadout(rows, overlay);
   placeReadout();
-  renderScores(fcSel);
-  renderTable(sel.filter(function (sid) { return !isFc(sid); }));
+  renderScores(CY.on && CY.cur ? [CY.cur] : shown);
+  if (!frame) renderTable(sel.filter(function (sid) { return !isFc(sid); }));
 }
 
 // ---------------------------------------------------------------- forecast scores (WIS), two insets under the chart
@@ -1289,7 +1506,7 @@ function renderScores(fcSel) {
         var rel = bw1 && bw1[h] ? e[0][h] / bw1[h] : null;
         cd.push([fmtW(e[0][h]), e[1][h] != null ? COVTXT[e[1][h]] : "", bw1 && bw1[h] != null ? fmtW(bw1[h]) : "–", fmtRel(rel)]);
         ref1.push(bw1 && bw1[h] || 0);
-        if (rel != null) ann1.push({x: h + off(mi), y: Math.max(e[0][h], bw1[h]), text: fmtRel(rel)});
+        if (rel != null && M <= 4) ann1.push({x: h + off(mi), y: Math.max(e[0][h], bw1[h]), text: fmtRel(rel)});
       });
       t1.push({type: "bar", x: xs, y: ys, width: bw * 0.9, marker: {color: mcol(sid, mi)}, name: g.label, customdata: cd,
                hovertemplate: g.label + "<br>h%{x:.0f}: WIS %{customdata[0]}<br>observed %{customdata[1]}" +
@@ -1319,8 +1536,9 @@ function renderScores(fcSel) {
   if (!scored) { L1.yaxis.range = [0, 1]; L1.yaxis.showticklabels = false; }
   else L1.yaxis.range = [0, top1 * 1.18];
   Plotly.react("ev1", t1, L1, cfg);
+  var order4 = M > 4 ? " Bars, left to right (hover for relative WIS): " + models.map(function (sid) { return SIG[sid].label; }).join(", ") + "." : "";
   $("ev1c").textContent = !ref ? "No forecast was made with data through the set date." :
-    scored ? "Bars: WIS by horizon, scored on the latest data" + (bsc ? "; dotted: " + bg.label + "; labels: relative WIS." : ".") :
+    scored ? "Bars: WIS by horizon, scored on the latest data" + (bsc ? "; dotted: " + bg.label + (M > 4 ? "." : "; labels: relative WIS.") : ".") :
     "Not scorable yet: none of its target weeks has been observed. Step the date back (←) to score earlier forecasts.";
 
   // ---- (2) season to date
@@ -1377,7 +1595,7 @@ function renderScores(fcSel) {
       var tp = Math.min(cap2, Math.max(dots ? Math.max.apply(null, o.v) : o.hi, o.bm || 0));
       if (tp >= cap2) clip2 = true;
       top2 = Math.max(top2, tp);
-      L2.annotations.push({x: x, y: tp, yanchor: "bottom", yshift: tp >= cap2 ? 7 : 1, showarrow: false, text: fmtRel(o.rel),
+      L2.annotations.push({x: x, y: tp, yanchor: "bottom", yshift: tp >= cap2 ? 7 : 1, showarrow: false, text: M <= 4 ? fmtRel(o.rel) : "",
                            font: {size: 10, color: ink}});
     });
     t2.push({type: "bar", x: bx, y: by, width: bw * 0.9, marker: {color: mcol(sid, mi)}, name: g.label, customdata: cd,
@@ -1405,7 +1623,7 @@ function renderScores(fcSel) {
   function pct(c) { var t = c[0] + c[1] + c[2]; return t ? Math.round(100 * (c[1] + c[2]) / t) + "% / " + Math.round(100 * c[2] / t) + "%" : "–"; }
   $("ev2c").textContent = !n2 ? "" : "Bar = median WIS; whiskers = middle 50% (thick) and 95% (thin) of the forecasts, or each forecast as a dot when fewer than 8. " +
     "n = " + ns.join(", ") + " (h0–h3). Observed inside 95% / 50% intervals: " + pct(cov.m) +
-    (cov.b ? " (" + bg.label + " " + pct(cov.b) + ")" : "") + "." + (clip2 ? " \u25b2 = above the axis (hover for the value)." : "");
+    (cov.b ? " (" + bg.label + " " + pct(cov.b) + ")" : "") + "." + (clip2 ? " \u25b2 = above the axis (hover for the value)." : "") + order4;
 }
 
 // ---------------------------------------------------------------- readout: a fixed legend that shows the values at the guideline
@@ -1442,7 +1660,8 @@ function roRow(g, name, past) {
 }
 function buildReadout(rows, overlay) {
   RO.rows = rows; RO.overlay = overlay;
-  var body = $("robody"), grp = null, col = null, srcKey = null, seen = {};
+  var body = $("robody"), grp = null, col = null, srcKey = null, subKey = null, seen = {};
+  body.classList.toggle("many", S.sel.some(function (sid) { return SIG[sid] && isMany(sid); }) || CY.on);
   body.textContent = ""; RO.cells = []; RO.latest = null; RO.allX = [];
   rows.forEach(function (r) {
     if (r.src.key !== srcKey) {         // one column per source
@@ -1453,9 +1672,9 @@ function buildReadout(rows, overlay) {
       col.appendChild(h); body.appendChild(col);
     }
     if (overlay && r.group && r.group !== grp) { col.appendChild(el("div", {"class": "ro-grp"}, r.group)); grp = r.group; }
-    if (r.sub) col.appendChild(el("div", {"class": "ro-grp"}, r.sub));
+    if (r.sub && r.subKey !== subKey) { col.appendChild(el("div", {"class": "ro-grp"}, r.sub)); subKey = r.subKey; }
     var row = el("div", {"class": "ro-row" + (r.past ? " past" : ""), title: r.title});
-    var sw = r.band ? el("span", {"class": "sw band"}) : dashSvg(r.slot, r.dash);
+    var sw = r.band ? el("span", {"class": "sw band"}) : dashSvg(r.slot, r.dash, r.sym);
     if (r.band) sw.style.background = rgba(color(r.slot), 0.35);
     if (r.past) sw.style.opacity = Math.min(1, r.opacity + 0.25);
     row.appendChild(sw); row.appendChild(el("span", {"class": "nm"}, r.name));
@@ -1467,6 +1686,7 @@ function buildReadout(rows, overlay) {
     r.xs.forEach(function (x) { if (!seen[x]) { seen[x] = 1; RO.allX.push(x); } });
   });
   RO.allX.sort();
+  if (CY.on && !RO.folded) { CY.h = Math.max(CY.h, body.offsetHeight); body.style.minHeight = CY.h + "px"; }   // same height for every frame
   var ro = $("readout");
   ro.style.display = rows.length ? "block" : "none";
   ro.classList.toggle("collapsed", RO.folded);
@@ -1624,7 +1844,7 @@ function buildAbout() {
   var dl = el("dl");
   D.sources.forEach(function (src) {
     var dt = el("dt"), sw = el("span", {"class": "sw"}); sw.style.background = color(src.slot);
-    dt.appendChild(sw); dt.appendChild(document.createTextNode(" " + src.label + (src.restricted ? " (licensed)" : "")));
+    dt.appendChild(sw); dt.appendChild(document.createTextNode(" " + src.label + (src.restricted ? " (" + (src.restricted_reason || "licensed") + ")" : "")));
     dl.appendChild(dt);
     var dd = el("dd");
     dd.appendChild(document.createTextNode(src.description + " Updated " + src.cadence + ". "));
@@ -1674,10 +1894,21 @@ $("prev").onclick = function () { step(-1); };
 $("next").onclick = function () { step(1); };
 $("theme").onclick = themeToggle;
 $("csv").onclick = downloadCsv;
+$("cycplay").onclick = function () {
+  if (!CY.on) { cycStart(cycSource(), true); return; }
+  CY.play = !CY.play; CY.hold = false; cycTick(); cycSync();
+};
+$("cycprev").onclick = function () { cycStep(-1); };
+$("cycnext").onclick = function () { cycStep(1); };
+$("cycstop").onclick = function () { if (CY.on) cycStop(); };
+$("cycrange").oninput = function () { CY.speed = +this.value; $("cycspeed").textContent = CY.speed + " s"; cycSave(); cycTick(); };
+$("cycrange").onchange = function () { this.blur(); };          // give the arrow keys back to the chart
+$("cyckeep").onchange = function () { CY.keep = this.checked; cycSave(); this.blur(); render(true); };
 $("reset").onclick = function () {              // as on a first visit (the theme choice is kept)
   S.loc = DEF; S.gmode = GMODES ? GMODES[0][0] : null; S.sel = DEFAULTS.slice(); S.seasons = [CURY]; S.axis = "unit"; S.view = "timeline"; S.map = "change"; S.date = null;
+  clearTimeout(CY.timer); CY.on = CY.play = false; CY.cur = null; CY.speed = 1.5; CY.keep = true; $("robody").style.minHeight = "";
   RO.hoverX = null; RO.rev = (RO.rev || 0) + 1; RO.folded = false;
-  try { localStorage.removeItem(STORE); localStorage.removeItem(STORE + "-readout"); } catch (e) {}
+  try { localStorage.removeItem(STORE); localStorage.removeItem(STORE + "-readout"); localStorage.removeItem(STORE + "-cycle"); } catch (e) {}
   render();
   window.scrollTo(0, 0);
 };
@@ -1691,10 +1922,15 @@ document.addEventListener("keydown", function (e) {
     if (e.shiftKey) step(dir); else nudge(dir);           // Shift: location; plain: the set date
     e.preventDefault();
   }
+  else if ((e.key === "c" || e.key === "C") && !e.repeat) cycToggle();
+  else if (e.key === "Escape" && CY.on) cycStop();
+  else if (e.key === "[" || e.key === "]") cycStep(e.key === "]" ? 1 : -1);
   else if (e.key === "/") { e.preventDefault(); $("q").focus(); $("q").select(); }
 });
 window.addEventListener("hashchange", function () { apply(readHash()); render(); });
 var cw = $("chartzone"), spaceHeld = false;     // the panel counts as "over the chart" for space
+cw.addEventListener("pointermove", function () { cycHold(true); });     // reading a value: the cycle waits
+cw.addEventListener("pointerleave", function () { cycHold(false); });
 cw.addEventListener("pointermove", onPointer);
 cw.addEventListener("pointerdown", onPointer);
 cw.addEventListener("pointerleave", function () {

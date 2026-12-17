@@ -53,6 +53,7 @@ class FluSightModels(Source):
     cadence = "weekly (Wednesday)"
     kind = "forecast"
     target = "flusight.nhsn_flu_admissions"
+    hub_models = MODELS                           # hub folder -> signal key (pull_flux.py reads another one)
     baseline = "ensemble"                         # the signal other forecasts are scored against
     signals = [
         Signal("ensemble", "FluSight ensemble", UNIT,
@@ -120,14 +121,14 @@ class FluSightModels(Source):
         parts = []
         for rel, (snap, f) in sorted(files.items()):
             model = f.parent.name
-            if model not in MODELS:
+            if model not in self.hub_models:
                 continue
             d = pd.read_csv(f, dtype={"location": str, "output_type_id": str})
             d = d[(d["target"] == TARGET) & (d["output_type"] == "quantile")]
             if d.empty:
                 continue
             parts.append(pd.DataFrame({
-                "signal": MODELS[model], "reference_date": d["reference_date"],
+                "signal": self.hub_models[model], "reference_date": d["reference_date"],
                 "target_end_date": d["target_end_date"], "horizon": d["horizon"].astype(int),
                 "location": to_location(d["location"]),
                 "quantile": d["output_type_id"].astype(float).round(4),

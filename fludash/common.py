@@ -190,6 +190,7 @@ class Signal:
     unit: str           # axis title; signals sharing a unit share a y-axis
     description: str = ""
     default: bool = False   # shown when the source is first switched on
+    group: str = ""         # heading above the signal's button, when a source has many signals
 
 
 @dataclass

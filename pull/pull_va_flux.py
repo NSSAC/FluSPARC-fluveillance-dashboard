@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """FluX forecasts for Virginia (UVA, for VDH): quantile forecasts of weekly emergency department +
 urgent care visits diagnosed with influenza, by VDH health region and statewide. Virginia dashboard
-(--va-only). Same machinery as pull_flux.py (blobless clone, only new/changed files stored).
+(--va-only). Machinery: flux_repo.py (blobless clone, only new/changed files stored).
 
 Remote : git@github.com:NSSAC/VDH-FluX-forecasting.git (private; needs an SSH key with access),
          files output/<model>/format_quant/<model>_<reference_date>.csv, FluSight hub quantile
@@ -33,13 +33,13 @@ import pandas as pd  # noqa: E402
 
 from fludash.common import Signal, config, log  # noqa: E402
 from fludash.geo import va_code, va_locations  # noqa: E402
-from pull.pull_flux import FluX  # noqa: E402
+from pull.flux_repo import FluXRepo  # noqa: E402
 
 UNIT = "Visits per week"
 CODES = set(va_locations()["location"])
 
 
-class VAFluX(FluX):
+class VAFluX(FluXRepo):
     key = "va_flux"
     label = "FluX forecasts (VA)"
     description = ("UVA FluX ensemble forecasts for Virginia, by VDH health region and statewide: weekly emergency "

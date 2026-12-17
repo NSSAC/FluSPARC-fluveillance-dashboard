@@ -206,6 +206,7 @@ def payload(public: bool = False, since: str = DEFAULT_SINCE, profile=None) -> d
             "target": s.get("target"), "baseline": s.get("baseline"),
             "signals": [{"key": r.signal, "label": r.label, "unit": r.unit,
                          "description": r.description, "default": bool(r.default),
+                         "group": r.group if isinstance(getattr(r, "group", None), str) else "",
                          "last_week": last.get(f"{s['key']}.{r.signal}")}
                         for r in sigs.itertuples() if f"{s['key']}.{r.signal}" in last]})
         if not sources[-1]["signals"]:            # configured but no data yet (e.g. VA forecasts)

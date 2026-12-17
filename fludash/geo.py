@@ -134,7 +134,7 @@ class Profile:
 NATIONAL = Profile(
     key="national",
     modules=["pull_flusight", "pull_nhsn_hrd", "pull_nssp", "pull_ilinet", "pull_flusurv", "pull_kinsa", "pull_flux",
-             "pull_flusight_models"],
+             "pull_flusight_models", "pull_flux_preview"],
     harmonized=DATA / "harmonized", dashboard_dir=ROOT / "dashboard",
     title="Fluveillance Dashboard",
     defaults=["flusight.nhsn_flu_admissions", "nssp.flu_ed_pct", "ilinet.ili_pct", "flux.mean_ensemble"],

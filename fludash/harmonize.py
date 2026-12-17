@@ -93,7 +93,7 @@ def harmonize(sources, write: bool = True, profile=None) -> pd.DataFrame:
         for s in src.signals:
             catalog.append({"source": src.key, "source_label": src.label, "signal": s.key,
                             "label": s.label, "unit": s.unit, "default": s.default,
-                            "description": s.description, "kind": src.kind, "target": src.target})
+                            "description": s.description, "group": s.group, "kind": src.kind, "target": src.target})
         if src.kind == "forecast":
             targets[src.key] = src.target
             try:
