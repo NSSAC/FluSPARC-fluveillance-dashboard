@@ -86,7 +86,7 @@ main { padding: 10px 16px 40px; max-width: 1500px; }
 #hexmap.tiled .hex polygon { fill: var(--grid); stroke: var(--grid); stroke-width: 0.6; }
 #hexmap.tiled .hex.na polygon { fill: var(--grid); stroke: var(--grid); stroke-dasharray: none; }
 #hexmap.tiled .hex:hover polygon, #hexmap.tiled .hex.on polygon { stroke-width: 0.6; }
-#hexmap.tiled .hex.us polygon { stroke: var(--ink2); stroke-width: 1.2; }
+#hexmap.tiled .hex.us text { font-size: 12px; font-weight: 750; letter-spacing: 0; }
 #hexmap.tiled .hex text { font-weight: 650; letter-spacing: -0.2px; }
 #hexmap.tiled.regmode .hex polygon { stroke-width: 0.6; }
 #hexmap path { fill: none; pointer-events: none; stroke-linecap: round; }
@@ -237,9 +237,9 @@ summary { cursor: pointer; font-weight: 650; }
     <div class="bar">
       <input id="q" list="locs" placeholder="state, e.g. VA or Virginia" title="type a code or name, Enter (shortcut: /)" autocomplete="off">
       <datalist id="locs"></datalist>
-      <button id="prev" title="previous location (Shift+←)" aria-label="previous location">◀</button>
+      <button id="prev" title="previous location, A to Z" aria-label="previous location">◀</button>
       <span id="pos" aria-live="polite"></span>
-      <button id="next" title="next location (Shift+→)" aria-label="next location">▶</button>
+      <button id="next" title="next location, A to Z" aria-label="next location">▶</button>
       <button id="theme" title="switch light / dark">◐</button>
       <button id="reset" title="back to the default view, as on a first visit (US, default signals, latest season and date)">Reset</button>
     </div>
@@ -253,7 +253,7 @@ summary { cursor: pointer; font-weight: 650; }
         <svg id="hexmap" role="group" aria-label="choose a location"></svg>
         <div class="mapsel" id="mapsel" aria-live="polite"></div>
         <div class="maplegend" id="maplegend"></div>
-        <div class="maphint" id="maphint">Click a state (or US) · Shift+← → steps through.</div>
+        <div class="maphint" id="maphint">Click a state (or US) · Shift+arrow keys move on the map.</div>
       </div>
       <div class="sources" id="sources"></div>
     </div>
@@ -596,7 +596,8 @@ function buildHex() {
   var width = (maxc + 1) * W + 4, height = maxr * 1.5 * R + 2 * R + 4;
   svg.setAttribute("viewBox", "0 0 " + width.toFixed(1) + " " + height.toFixed(1));
   var gc = sv("g", {id: "hexcells"});
-  HEXCELLS.forEach(function (h) {
+  // tiled map: hexes with a label are drawn last, since a long name runs over the hexes beside it
+  HEXCELLS.filter(function (h) { return !h.lab; }).concat(HEXCELLS.filter(function (h) { return h.lab; })).forEach(function (h) {
     var name = locName(h.code);
     var pts = hexPts(h.x, h.y, CELLS ? R : R - 1.2);        // national map: a small surface gap between hexes
     var g = sv("g", {"class": "hex" + (h.code === DEF ? " us" : ""), "data-code": h.code, "aria-label": name});
@@ -604,8 +605,8 @@ function buildHex() {
     var t = sv("title", {}); t.textContent = name; g.appendChild(t);
     g.appendChild(sv("polygon", {points: pts.map(function (p) { return p[0].toFixed(1) + "," + p[1].toFixed(1); }).join(" ")}));
     if (h.lab) {
-      var tx = sv("text", {x: h.x.toFixed(1), y: h.y.toFixed(1)}); tx.textContent = h.code;
-      if (CELLS) tx.style.fontSize = h.code.length > 2 ? "7.2px" : "8.5px";
+      var tx = sv("text", {x: h.x.toFixed(1), y: h.y.toFixed(1)}); tx.textContent = (GEO.names || {})[h.code] || h.code;
+      if (CELLS && h.code !== DEF) tx.style.fontSize = h.code.length > 2 ? "7.2px" : "8.5px";
       g.appendChild(tx);
     }
     g.addEventListener("click", function () { setLoc(hexTarget(h.code)); });
@@ -930,7 +931,7 @@ function buildLocs() {
   LOCS.forEach(function (l) { var o = el("option", {value: l.code}); o.textContent = l.name; dl.appendChild(o); });
   buildHex();
 }
-function stepList() {               // Shift+arrows: the state plus the locations of the map mode
+function stepList() {               // the previous / next buttons: the state plus the locations of the map mode
   return LOCS.filter(function (l) { return !GMODES || l.kind === "state" || l.kind === S.gmode; });
 }
 function markLoc() {
@@ -946,6 +947,48 @@ function setLoc(code) {
   S.loc = LOCS[j].code;
   if (GMODES && LOCS[j].kind !== "state" && valid(GMODES, LOCS[j].kind)) S.gmode = LOCS[j].kind;
   render();
+}
+// Shift+arrows move on the map: left/right along the row of hexes, up/down along the column, wrapping around at the
+// edges. WALK remembers the hex reached and the line followed, so that a run of the same arrow goes straight on
+// and the opposite arrow goes back.
+var WALK = {code: null};
+function walk(dx, dy) {
+  var here = S.loc, axis = dx ? "x" : "y", cur;
+  if (WALK.code === here && WALK.gmode === S.gmode && WALK.axis === axis) cur = WALK;
+  else {
+    var rc = (GEO.region_cells || {})[here], h = rc ? HEXAT[rc[0] + "," + rc[1]] : null;
+    HEXCELLS.forEach(function (q) { if (!h && q.lab && q.code === here) h = q; });
+    if (!h) return;
+    cur = {r: h.r, x: colX(h)};
+  }
+  var to = dx ? walkRow(cur, dx) : walkCol(cur, dy);
+  if (!to) return;
+  WALK = {code: hexTarget(to.code), gmode: S.gmode, axis: axis, r: to.r, x: dx ? colX(to) : cur.x};
+  setLoc(WALK.code);
+}
+function colX(h) { return h.c + (h.r % 2 ? 0.5 : 0); }
+function walkRow(cur, dx) {         // the next hex in this row that stands for another place
+  var pick = function (r, wrap) {
+    var row = HEXCELLS.filter(function (h) { return h.r === r && hexTarget(h.code) !== S.loc; })
+      .sort(function (a, b) { return dx * (colX(a) - colX(b)); });
+    return row.filter(function (h) { return dx * (colX(h) - cur.x) > 0; })[0] || (wrap && row[0]) || null;
+  };
+  var to = pick(cur.r, true);       // a row with nothing else in it (a wide region): the nearest row that has something there
+  for (var k = 1; !to && k < 40; k++) to = pick(cur.r + k) || pick(cur.r - k);
+  return to;
+}
+function walkCol(cur, dy) {         // the same for a column: hexes at most half a hex to the side, or more if there are none
+  var n = 1 + Math.max.apply(null, HEXCELLS.map(function (h) { return h.r; })), lon = GEO.lon || {};
+  var side = function (h) {         // of two hexes equally near, the one truer to north or south
+    var d = Math.abs(colX(h) - cur.x), a = lon[h.code], b = lon[S.loc];
+    return d + (a != null && b != null ? Math.abs(a - b) / 1000 : 0);
+  };
+  for (var tol = 0.5; tol <= 40; tol++) for (var k = 1; k < n; k++) {
+    var r = ((cur.r + dy * k) % n + n) % n;
+    var c = HEXCELLS.filter(function (h) { return h.r === r && Math.abs(colX(h) - cur.x) <= tol && hexTarget(h.code) !== S.loc; });
+    if (c.length) return c.sort(function (a, b) { return side(a) - side(b); })[0];
+  }
+  return null;
 }
 function step(d) {
   var L = stepList(), j = L.map(function (l) { return l.code; }).indexOf(S.loc);
@@ -1030,7 +1073,7 @@ function cycSync() {                 // the player bar; also keeps the method sh
 }
 function cycHint() {
   $("cychint").textContent = CY.on && CY.play && CY.hold ? "held while the mouse is on the chart" :
-    "C starts / stops \u00b7 [ ] step \u00b7 Shift+\u2190 \u2192 changes state, \u2190 \u2192 the date, also while cycling";
+    "C starts / stops \u00b7 [ ] step \u00b7 Shift+arrows change state, \u2190 \u2192 the date, also while cycling";
 }
 function cycHold(h) { if (CY.hold !== h) { CY.hold = h; if (CY.on && CY.play) cycHint(); } }
 
@@ -1714,7 +1757,7 @@ function showReadout() {
   $("ropause").setAttribute("aria-pressed", isSet ? "true" : "false");
   $("rohint").textContent = isSet
     ? "\u2190 \u2192 step the date \u00b7 space at the mouse moves it, or back to latest" + (anyFc ? " \u00b7 forecasts are the ones made with data through this week" : "")
-    : "Hover to read values \u00b7 space sets the date at the mouse \u00b7 \u2190 \u2192 step the date \u00b7 Shift+\u2190 \u2192 change state";
+    : "Hover to read values \u00b7 space sets the date at the mouse \u00b7 \u2190 \u2192 step the date \u00b7 Shift+arrows move on the map";
   if (!x) { when.textContent = "No data in view"; } else {
     var real = mode === "hover" ? null : (isSet ? S.date : fromX(x));
     var d = RO.overlay ? "MMWR week " + mmwrWeek(x) + " (" + (real ? longDate(real) : "\u2248 " + shortDate(x)) + ")" : "week ending " + longDate(x);
@@ -1919,9 +1962,10 @@ document.addEventListener("keydown", function (e) {
   if (t === "INPUT" || t === "SELECT" || t === "TEXTAREA" || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
     var dir = e.key === "ArrowRight" ? 1 : -1;
-    if (e.shiftKey) step(dir); else nudge(dir);           // Shift: location; plain: the set date
+    if (e.shiftKey) walk(dir, 0); else nudge(dir);        // Shift: location; plain: the set date
     e.preventDefault();
   }
+  else if (e.shiftKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { walk(0, e.key === "ArrowDown" ? 1 : -1); e.preventDefault(); }
   else if ((e.key === "c" || e.key === "C") && !e.repeat) cycToggle();
   else if (e.key === "Escape" && CY.on) cycStop();
   else if (e.key === "[" || e.key === "]") cycStep(e.key === "]" ? 1 : -1);

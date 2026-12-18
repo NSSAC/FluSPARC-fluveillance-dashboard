@@ -121,12 +121,14 @@ most land in it, so districts get space roughly in proportion to their area. The
 (Alexandria, Arlington, Norfolk, Portsmouth, Richmond, ...) would win no hex on area alone; each
 district first gets one "seed" hex where it has the most land (chosen for all districts together), so
 every district has at least one. The district code is written on its most central hex; white gaps
-mark district borders, wider gaps region borders. The separate *VA* hex (top left) is the state.
+mark district borders, wider gaps region borders. The separate patch of seven hexes
+(*Virginia*, top left) is the state.
 
 *Map: Health districts | Health regions* switches the view: in the region view every hex shows its
 region's value, region names sit over their regions, and a click selects the region. The line under
 the map spells out what is selected (e.g. *Fairfax Health District (FFX) · Northern Health Region*;
-for a region, its districts). Shift+← → steps through VA and the districts, or VA and the regions.
+for a region, its districts). Shift + the arrow keys move on the map, to the next
+district or region in that direction, and wrap around at the edges; the ◀ ▶ buttons go through them in a list.
 
 To change the layout (finer or coarser grid): `python fludash/assets/va/make_hexgrid.py --cols 26
 --preview /tmp/hex.png` (needs scipy, and Pillow for the preview; the county boundaries are downloaded

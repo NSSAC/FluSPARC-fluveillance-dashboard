@@ -135,9 +135,11 @@ def layout(cell, centre):
         mx = sum(centre[k][0] for k in rcs) / len(rcs); my = sum(centre[k][1] for k in rcs) / len(rcs)
         rlabels[rc_code] = min(rcs, key=lambda k: (-sum(reg.get(cell.get(nb)) == rc_code for nb in neighbours(*k)) // 6,
                                                    (centre[k][0] - mx) ** 2 + (centre[k][1] - my) ** 2))
-    # the statewide "VA" cell: the first free top-left cell with no Virginia neighbour
-    va = next((r, c) for r in range(0, 6) for c in range(0, 8)
-              if (r, c) not in cell and not any(nb in cell for nb in neighbours(r, c)))
+    # the statewide "VA" patch: a hex and its 6 neighbours, at the first free place at the top left that
+    # does not touch a district. The middle hex comes first; it carries the name.
+    va = next([(r, c), *neighbours(r, c)] for r in range(1, 6) for c in range(1, 8)
+              if not any(k in cell or any(nb in cell for nb in neighbours(*k)) for k in [(r, c), *neighbours(r, c)]))
+    labels["VA"] = va[0]
     return labels, rlabels, va
 
 
@@ -163,11 +165,11 @@ def preview(path, cell, labels, va):
     rmax = max(r for r, _ in cell); cmax = max(c for _, c in cell)
     im = Image.new("RGB", (int((cmax + 2) * W), int((rmax + 2) * 1.5 * R + R)), "white")
     dr = ImageDraw.Draw(im)
-    for (r, c), d in list(cell.items()) + [(va, "VA")]:
+    for (r, c), d in list(cell.items()) + [(k, "VA") for k in va]:
         cx, cy = W / 2 + (c + 0.5 * (r % 2)) * W, R + r * 1.5 * R
         pts = [(cx + R * math.cos(math.radians(60 * k - 90)), cy + R * math.sin(math.radians(60 * k - 90))) for k in range(6)]
         dr.polygon(pts, fill=pal.get(reg.get(d), (200, 200, 200)), outline="white")
-        if labels.get(d) == (r, c) or d == "VA":
+        if labels.get(d) == (r, c):
             dr.text((cx - 8, cy - 5), d, fill="black")
     im.save(path)
 
@@ -187,7 +189,7 @@ def main(argv=None):
         print("not contiguous:", disconnected(cell))
     out = {"source": "Census TIGERweb generalized 1:500k counties (ACS 2023); fludash/assets/va/make_hexgrid.py "
                      f"--cols {a.cols} --land {a.land}",
-           "cells": [[r, c, d] for (r, c), d in sorted(cell.items())] + [[va[0], va[1], "VA"]],
+           "cells": [[r, c, d] for (r, c), d in sorted(cell.items())] + [[r, c, "VA"] for r, c in sorted(va)],
            "labels": {d: list(k) for d, k in sorted(labels.items())},
            "region_labels": {d: list(k) for d, k in sorted(rlabels.items())}}
     OUT.write_text(json.dumps(out, separators=(",", ":")) + "\n")

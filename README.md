@@ -11,7 +11,7 @@ python weekly.py              # the regular job: update and publish both dashboa
 ```
 
 Open **`dashboard/index.html`** in a browser. It is self-contained (no network needed); in
-JupyterLab, click *Trust HTML*. Pick a state on the hex map, with the search box, or with **Shift+← →**.
+JupyterLab, click *Trust HTML*. Pick a state on the hex map, with the search box, or with **Shift + the arrow keys**.
 Click a source name to add or remove it, and the smaller chips under it for individual signals. The
 selection, seasons, view, and axis mode stay the same as you move between states, and the URL
 (`#loc=VA&s=...&r=2023,2025,2026`) can be bookmarked or sent to a colleague.
@@ -22,8 +22,9 @@ selection, seasons, view, and axis mode stay the same as you move between states
   break marked ⫽.
 * **Overlay seasons:** the selected seasons are drawn over each other, aligned by MMWR week. The latest
   selected season is the bold line; earlier ones are fainter the older they are and labeled at their peak.
-* **Keys:** **← →** step the date (below), **Shift+← →** step through the states, **/** jumps to the
-  search box. **Reset** (top bar) goes back to the first-visit view: US, default signals, latest season and
+* **Keys:** **← →** step the date (below), **Shift+← → ↑ ↓** move to the next state on the map (right of VA is
+  MD) and wrap around at the edges (left of CA is DE, up from US is MS), **/** jumps to the search box. The ◀ ▶ buttons
+  go through the states from A to Z. **Reset** (top bar) goes back to the first-visit view: US, default signals, latest season and
   date, unzoomed.
 * **The date:** the blue line on the chart is the *set date*, labelled at the top. By default it is the
   latest week with data ("latest · …"). Press **space** with the mouse over the chart to set it to the week

@@ -1,0 +1,19 @@
+#SCRON --job-name=fludash-hospital --account=bii_nssac --partition=bii
+#SCRON --time=09:00:00 --cpus-per-task=1 --mem=8G --mail-type=FAIL,TIME_LIMIT
+#SCRON --output=/project/bii_nssac/people/bl4zc/flu-dashboard/data/slurm-hospital.log --open-mode=append
+0 11 * * 3  cd /project/bii_nssac/people/bl4zc/flu-dashboard && python weekly.py hospital
+
+#SCRON --job-name=fludash-preview --account=bii_nssac --partition=bii
+#SCRON --time=13:00:00 --cpus-per-task=1 --mem=8G --mail-type=FAIL,TIME_LIMIT
+#SCRON --output=/project/bii_nssac/people/bl4zc/flu-dashboard/data/slurm-preview.log --open-mode=append
+0 13 * * 3  cd /project/bii_nssac/people/bl4zc/flu-dashboard && python weekly.py preview
+
+#SCRON --job-name=fludash-forecasts --account=bii_nssac --partition=bii
+#SCRON --time=08:00:00 --cpus-per-task=1 --mem=8G --mail-type=FAIL,TIME_LIMIT
+#SCRON --output=/project/bii_nssac/people/bl4zc/flu-dashboard/data/slurm-forecasts.log --open-mode=append
+30 6 * * 4  cd /project/bii_nssac/people/bl4zc/flu-dashboard && python weekly.py forecasts
+
+#SCRON --job-name=fludash-friday --account=bii_nssac --partition=bii
+#SCRON --time=04:00:00 --cpus-per-task=1 --mem=8G --mail-type=FAIL,TIME_LIMIT
+#SCRON --output=/project/bii_nssac/people/bl4zc/flu-dashboard/data/slurm-friday.log --open-mode=append
+0 14 * * 5  cd /project/bii_nssac/people/bl4zc/flu-dashboard && python weekly.py

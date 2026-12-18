@@ -37,6 +37,18 @@ US_HEX = {
     "HI": [7, 0], "TX": [7, 3], "FL": [7, 7], "PR": [7, 10],
 }
 
+# longitude of the middle of each state. Rows are offset by half a hex, so above and below a hex there are two;
+# Shift+up/down takes the one that is closer to straight north or south (VA: up to OH, down to NC).
+US_LON = {
+    "AK": -152, "AL": -86.8, "AR": -92.4, "AZ": -111.7, "CA": -119.5, "CO": -105.5, "CT": -72.7, "DC": -77.0,
+    "DE": -75.5, "FL": -82.5, "GA": -83.4, "HI": -157, "IA": -93.5, "ID": -114.6, "IL": -89.2, "IN": -86.3, "KS": -98.4,
+    "KY": -85.3, "LA": -92.0, "MA": -71.8, "MD": -76.8, "ME": -69.2, "MI": -85.4, "MN": -94.3, "MO": -92.5, "MS": -89.7,
+    "MT": -109.6, "NC": -79.4, "ND": -100.5, "NE": -99.8, "NH": -71.6, "NJ": -74.7, "NM": -106.1, "NV": -116.7,
+    "NY": -75.5, "OH": -82.8, "OK": -97.5, "OR": -120.6, "PA": -77.8, "PR": -66.4, "RI": -71.5, "SC": -80.9, "SD": -100.2,
+    "TN": -86.3, "TX": -99.3, "US": -89.7, "UT": -111.7, "VA": -78.8, "VT": -72.7, "WA": -120.4, "WI": -89.7, "WV": -80.6,
+    "WY": -107.6,
+}
+
 # ----------------------------------------------------------------------------- Virginia
 # VDH health regions (code, name as VDH publishes it, map label)
 VA_REGIONS = [
@@ -104,11 +116,12 @@ def va_locations() -> pd.DataFrame:
 
 
 def _va_hexgrid() -> dict:
-    """cells [[row, col, code], ...] (several per district; "VA" = the statewide cell),
+    """cells [[row, col, code], ...] (several per district; "VA" = the statewide patch),
     labels {district: [row, col]}, region_labels {region: [row, col]}."""
     import json
     g = json.loads(VA_HEXGRID.read_text())
-    return {"cells": g["cells"], "labels": g["labels"], "region_cells": g["region_labels"], "map_width": 600}
+    return {"cells": g["cells"], "labels": g["labels"], "region_cells": g["region_labels"], "map_width": 600,
+            "names": {"VA": "Virginia"}}
 
 
 # ----------------------------------------------------------------------------- profiles
@@ -138,8 +151,8 @@ NATIONAL = Profile(
     harmonized=DATA / "harmonized", dashboard_dir=ROOT / "dashboard",
     title="Fluveillance Dashboard",
     defaults=["flusight.nhsn_flu_admissions", "nssp.flu_ed_pct", "ilinet.ili_pct", "flux.mean_ensemble"],
-    geo={"name": "United States", "default": "US", "hex": US_HEX, "store": "flu-surveillance-dashboard",
-         "search": "state, e.g. VA or Virginia", "hint": "Click a state (or US) · Shift+← → steps through.",
+    geo={"name": "United States", "default": "US", "hex": US_HEX, "lon": US_LON, "store": "flu-surveillance-dashboard",
+         "search": "state, e.g. VA or Virginia", "hint": "Click a state (or US) · Shift+arrow keys move on the map.",
          "unit": "state"},
 )
 
@@ -154,7 +167,7 @@ VA = Profile(
          "modes": [["district", "Health districts"], ["region", "Health regions"]],
          "region_label": {c: lab for c, _, lab in VA_REGIONS},
          "store": "fluveillance-va", "search": "district or region, e.g. Fairfax",
-         "hint": "Click the map (VA = statewide) · Shift+← → steps through.", "unit": "district"},
+         "hint": "Click the map (Virginia = statewide) · Shift+arrow keys move on the map.", "unit": "district"},
 )
 
 PROFILES = {"national": NATIONAL, "va": VA}
