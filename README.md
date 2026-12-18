@@ -241,10 +241,23 @@ therefore never holds up the public pages. `python weekly.py --help` lists the o
 `--skip-kinsa`, ...). To do one dashboard by hand, step by step, see
 [docs/PUBLISHING.md](docs/PUBLISHING.md).
 
-**When.** Run it on **Wednesday after 5 pm** (forecasts to review), **Thursday after 9 am** (submitted forecasts)
-and **Friday after 2 pm** (Eastern). Sources with nothing
-new are skipped and an unchanged page is not republished, so an extra run does no harm. After a holiday,
-run again on Monday: ILINet and others can be late.
+**When.** Four scheduled jobs (times Eastern). The first three *wait*: they look every 5 minutes and act as soon as
+the data is there, so they need no exact release time.
+
+| Starts | Command | Waits for | Then | Gives up |
+|---|---|---|---|---|
+| Wed 11:00 | `weekly.py hospital` | FluSight targets, NHSN HRD, NSSP | updates and **publishes** as each arrives; Kinsa last | 5 pm |
+| Wed 13:00 | `weekly.py preview` | the push to `NSSAC/FluX-forecasting` | rebuilds the **private** page, emails "FluX preview ready"; never publishes | 11:30 pm |
+| Thu 06:30 | `weekly.py forecasts` | the FluX forecasts submitted to CDC, the FluSight ensemble | updates and **publishes** as each arrives; Kinsa last | noon |
+| Fri 14:00 | `weekly.py` | nothing | everything that is new (ILINet, FluSurv-NET, ...), once | - |
+
+The preview email names the methods that are there and those that were there last week but are missing. The job keeps
+looking after the first push; if this week's forecasts are pushed again, it rebuilds and emails what changed.
+Other commits to that repository are ignored. The Wednesday and Thursday jobs also pick up anything else that is new.
+
+To run one by hand: `python weekly.py preview --until 18:00`. Sources with nothing new are skipped and an unchanged
+page is not republished, so an extra run does no harm. After a holiday, run `weekly.py` again on Monday: ILINet
+and others can be late.
 
 | Usual release (Eastern, as seen Nov-Dec 2026) | Sources | Dashboard |
 |---|---|---|
@@ -264,7 +277,10 @@ with `python weekly.py --test-email`. An email goes out when:
 * a source could not be updated (the rest still are, and the page keeps that source's last data);
 * a build or publish failed, or the new page would have less on it than the published one (**not published**);
 * a source has had nothing new for 12 days (Kinsa: 7). You are told once per source, not every run;
+* a waiting job gave up before its data came, or could not reach its source 6 times in a row;
 * the run was stopped, or could not start because another one was still going.
+
+The preview job also emails when the preview is ready (to the same list).
 
 `--email always` (or `"weekly": {"email": "always"}` in `config.json`) also sends a short note when all is well.
 Each run's full output is in `data/logs/` (the last 60 are kept). `python pipeline.py status` (and
@@ -272,7 +288,7 @@ Each run's full output is in `data/logs/` (the last 60 are kept). `python pipeli
 
 **One run at a time.** Everything that writes to the project takes the same lock, on any node. A second
 command says who is running and stops; `weekly.py` waits up to 30 minutes first. A killed run leaves no lock
-behind, and no half-written tables or pages.
+behind, and no half-written tables or pages. Jobs that are only waiting do not hold the lock.
 
 **Kinsa without a prompt.** Save the login once in `~/.config/fludash/kinsa.json`, outside the
 repository and readable only by you. This asks for both values, so the password stays out of the shell
@@ -287,19 +303,33 @@ python pull/pull_kinsa.py            # should update (or say "up to date") witho
 same job. Run `scrontab -e` and add (times are Eastern):
 
 ```
-#SCRON --job-name=fludash --account=bii_nssac --partition=bii
-#SCRON --time=04:00:00 --cpus-per-task=1 --mem=8G
-#SCRON --output=/project/bii_nssac/people/bl4zc/flu-dashboard/data/slurm.log --open-mode=append
-#SCRON --mail-type=FAIL,TIME_LIMIT
-0 9,17 * * 3-5  cd /project/bii_nssac/people/bl4zc/flu-dashboard && /path/to/python-with-pandas weekly.py
+#SCRON --job-name=fludash-hospital --account=bii_nssac --partition=bii
+#SCRON --time=09:00:00 --cpus-per-task=1 --mem=8G --mail-type=FAIL,TIME_LIMIT
+#SCRON --output=/project/bii_nssac/people/bl4zc/flu-dashboard/data/slurm-hospital.log --open-mode=append
+0 11 * * 3  cd /project/bii_nssac/people/bl4zc/flu-dashboard && /path/to/python-with-pandas weekly.py hospital
+
+#SCRON --job-name=fludash-preview --account=bii_nssac --partition=bii
+#SCRON --time=13:00:00 --cpus-per-task=1 --mem=8G --mail-type=FAIL,TIME_LIMIT
+#SCRON --output=/project/bii_nssac/people/bl4zc/flu-dashboard/data/slurm-preview.log --open-mode=append
+0 13 * * 3  cd /project/bii_nssac/people/bl4zc/flu-dashboard && /path/to/python-with-pandas weekly.py preview
+
+#SCRON --job-name=fludash-forecasts --account=bii_nssac --partition=bii
+#SCRON --time=08:00:00 --cpus-per-task=1 --mem=8G --mail-type=FAIL,TIME_LIMIT
+#SCRON --output=/project/bii_nssac/people/bl4zc/flu-dashboard/data/slurm-forecasts.log --open-mode=append
+30 6 * * 4  cd /project/bii_nssac/people/bl4zc/flu-dashboard && /path/to/python-with-pandas weekly.py forecasts
+
+#SCRON --job-name=fludash-friday --account=bii_nssac --partition=bii
+#SCRON --time=04:00:00 --cpus-per-task=1 --mem=8G --mail-type=FAIL,TIME_LIMIT
+#SCRON --output=/project/bii_nssac/people/bl4zc/flu-dashboard/data/slurm-friday.log --open-mode=append
+0 14 * * 5  cd /project/bii_nssac/people/bl4zc/flu-dashboard && /path/to/python-with-pandas weekly.py
 ```
 
-(9 am and 5 pm, Wednesday to Friday: one entry covers all three runs, and the extra ones find nothing new.)
+The `#SCRON` lines count only for the entry right below them, so each entry has its own.
 
 Give the full path of the Python: a scheduled job starts with a bare environment. The job publishes as
 whoever owns the schedule, with their GitHub SSH key (no passphrase prompt is possible) and their Kinsa
-file. `weekly.py` stops itself after 225 minutes so that it can still send its email; keep the 4 hours above
-that. Slurm's own mail is the backup for a job that dies outright. Only one copy of the project should publish.
+file. The jobs stop themselves in time to still send their email (`weekly.py` after 225 minutes, the waiting jobs at most
+2 hours after they give up); keep `--time` above that. Slurm's own mail is the backup for a job that dies outright. Only one copy of the project should publish.
 
 Delphi's anonymous limit is 3 snapshot requests per minute, and the ILINet pull waits between
 calls. If you have a Delphi API key, export `DELPHI_EPIDATA_KEY`.

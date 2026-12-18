@@ -57,10 +57,12 @@ class FluXPreview(FluXRepo):
     cadence = "weekly (Wednesday)"
     target = "flusight.nhsn_flu_admissions"
     repo_url, branch = "git@github.com:NSSAC/FluX-forecasting.git", "master"
+    folders_may_go = True       # a method that was retired must not stop the others
     restricted = True
     restricted_reason = "internal"
     model_map = {folder: m[0] for folder, m in MODELS.items()}
     default_models = ",".join(MODELS)
+    names = {folder: m[1] for folder, m in MODELS.items()}
     signals = [Signal(k, label, UNIT, f"output/{folder}: {desc}.", default=k == "mean_ensemble",
                       group="Ensembles" if "ensemble" in folder or "OptimWISE" in folder else "Methods")
                for folder, (k, label, desc) in MODELS.items()]

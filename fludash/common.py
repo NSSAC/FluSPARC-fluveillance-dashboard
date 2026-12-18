@@ -261,6 +261,16 @@ class Source:
         value] (as_of = release date). Written to data/harmonized/vintages.*; None = not offered."""
         return None
 
+    def poll(self) -> str:
+        """Something that changes when there is a new release; must not write anything (weekly.py's waiting jobs)."""
+        return self.remote().version
+
+    def files_for(self, ref) -> dict:
+        """Forecasts: {model folder: blob id} of the pulled files for this reference date."""
+        snap = self.latest()
+        return {p.split("/")[0]: b for p, b in sorted((snap.meta.get("blobs", {}) if snap else {}).items())
+                if f"{ref}" in p.split("/")[-1] and p.split("/")[0] in self.models()}
+
     # -- snapshots ------------------------------------------------------------------------
     @property
     def raw_dir(self) -> Path:

@@ -38,6 +38,7 @@ def git(*args, cwd=None, binary=False, timeout=600):
 class FluXRepo(Source):
     """Subclasses set repo_url, branch, model_map (output folder -> signal key), target_name, default_models."""
     kind = "forecast"
+    folders_may_go = False      # True: a model folder that is missing from the repository is not an error
     repo_url, branch, model_map, target_name, default_models = "", "main", {}, "wk inc flu hosp", ""
 
     def add_arguments(self, ap):
@@ -86,13 +87,22 @@ class FluXRepo(Source):
                 out[f"{m}/{name}"] = meta.split()[2]
         return out
 
+    def poll(self) -> str:
+        """The branch's latest commit, asked without touching the local clone."""
+        return git("ls-remote", self.opt("repo", self.repo_url), f"refs/heads/{self.branch}", timeout=90).split()[0]
+
     # -- Source interface --------------------------------------------------------------------
     def remote(self) -> Remote:
         sha, when = self.sync()
         trees = []
         for m in self.models():
-            t = git("rev-parse", f"{self.branch}:output/{m}/format_quant", cwd=self.repo).strip()
-            trees.append(f"{m}@{t[:12]}")
+            t = git("ls-tree", self.branch, "--", f"output/{m}/format_quant", cwd=self.repo).split()
+            if t:
+                trees.append(f"{m}@{t[2][:12]}")
+            elif not self.folders_may_go:
+                raise RuntimeError(f"no folder output/{m}/format_quant in {self.repo_url}")
+        if not trees:
+            raise RuntimeError(f"none of the folders output/<model>/format_quant is in {self.repo_url}")
         name = self.repo_url.split(":")[-1].removesuffix(".git")
         return Remote(version=" ".join(trees), updated=when,
                       detail=f"{name}@{sha[:8]} ({', '.join(self.models())})")
